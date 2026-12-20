@@ -93,16 +93,16 @@ https://developer.android.com/training/data-storage/shared/media
 Для предварительного просмотра приведены ссылки на main. В подаваемой заявке замени main на SHA проверенного коммита, из которого сделан пакет. Проверь номера строк, приложи SHA-256 отправляемого файла и ссылку на видео без авторизации.
 
 Device-wide discovery and filtering of accessible volumes
-https://github.com/Xelopat/readex/blob/main/app/src/main/java/ru/readex/reader/BookIndex.java#L40-L127
+https://github.com/Xelopat/tapex/blob/main/app/src/main/java/ru/readex/reader/BookIndex.java#L40-L127
 
 Identification of duplicate files by content
-https://github.com/Xelopat/readex/blob/main/app/src/main/java/ru/readex/reader/BookIndex.java#L157-L170
+https://github.com/Xelopat/tapex/blob/main/app/src/main/java/ru/readex/reader/BookIndex.java#L157-L170
 
 Directory listings and supported document types
-https://github.com/Xelopat/readex/blob/main/app/src/main/java/ru/readex/reader/BookFolders.java#L29-L73
+https://github.com/Xelopat/tapex/blob/main/app/src/main/java/ru/readex/reader/BookFolders.java#L29-L73
 
 Alternative folder-only workflow using a persisted SAF grant
-https://github.com/Xelopat/readex/blob/main/app/src/main/java/ru/readex/reader/BookTreeSources.java#L47-L57
+https://github.com/Xelopat/tapex/blob/main/app/src/main/java/ru/readex/reader/BookTreeSources.java#L47-L57
 
 Acceptance criteria for the recording
 Show the permission explanation before opening Android settings. First decline and open one document with the system picker. Then enable discovery and show both paths of a duplicate. Return after adding a new file from outside the app. Edit that disposable file and check the same original in another app. Revoke broad access, restart and open a document using the picker. Keep Drive disconnected for the entire recording.

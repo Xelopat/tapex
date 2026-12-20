@@ -8,4 +8,4 @@ on 2026-11-25, and builds libreadex_chm.so from the sources and JNI integration 
 app/src/main/cpp.
 
 See CHMLib-LGPL-2.1.txt for the license text.
-https://github.com/Xelopat/readex/tree/main/app/src/main/cpp
+https://github.com/Xelopat/tapex/tree/main/app/src/main/cpp

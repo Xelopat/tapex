@@ -9,8 +9,8 @@
 На новом компьютере клонируй репозиторий в свободную папку. Все команды ниже рассчитаны на PowerShell 7.
 
 ```powershell
-git clone https://github.com/Xelopat/readex.git
-Set-Location readex
+git clone https://github.com/Xelopat/tapex.git
+Set-Location tapex
 git status --short --branch
 git log -1 --oneline
 ```
