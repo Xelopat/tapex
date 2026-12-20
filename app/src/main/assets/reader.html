@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none';">
-<title>Tapex</title><link rel="stylesheet" href="./reader.css"><style id="interface-font"></style></head>
+<title>Tapex</title><link rel="stylesheet" href="./reader.css"></head>
 <body class="reading">
 <div id="turn-viewport" inert aria-hidden="true"><div id="turn-sheet"></div></div>
 <div id="turn-shade" aria-hidden="true"></div>
@@ -12,14 +12,14 @@
 </div>
 <nav class="reader-panel top-menu" data-i18n-aria-label="reading_menu">
 <a href="/back" data-i18n-aria-label="back_to_library">‹</a>
-<div class="book-heading"><div id="title"></div><div id="author" hidden></div></div>
+<button class="book-heading" id="book-heading" aria-haspopup="dialog"><span id="title" dir="auto"></span><span id="author" dir="auto" hidden></span></button>
 <div class="top-actions">
 <button id="night" aria-pressed="false"><span class="sr-only" data-i18n="night_mode"></span>
 <svg class="theme-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
 <g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></g>
 <path class="moon" d="M20.8 14.6A9 9 0 0 1 9.4 3.2a9 9 0 1 0 11.4 11.4Z"/>
 </svg></button>
-<button id="find" aria-controls="navigation" aria-expanded="false" data-i18n-aria-label="search_and_navigation"><span class="search-icon" aria-hidden="true"></span></button>
+<button id="find" aria-controls="navigation" aria-expanded="false" data-i18n-aria-label="find"><span class="search-icon" aria-hidden="true"></span></button>
 <button id="more" aria-controls="options-menu" aria-expanded="false" data-i18n-aria-label="more_actions"><span aria-hidden="true">⋮</span></button>
 </div>
 </nav>
@@ -33,6 +33,8 @@
 <div class="compact-progress"><progress id="compact-track" max="1" value="0" data-i18n-aria-label="reading_progress"></progress><button id="last-page-next" type="button" hidden data-i18n="next_volume"></button><span id="compact-page"></span></div>
 <button id="return-to-reading" type="button" data-i18n-aria-label="return_to_reading" data-i18n-aria-description="hold_to_hide" data-i18n-title="return_to_reading" hidden>
 <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5-5 5 5 5M4 10h10a4.5 4.5 0 0 1 0 9h-2"/></svg></button>
+<div id="reading-tools">
+<button id="pdf-mode" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2.5" width="16" height="19" rx="2"/><path d="M8 7h8M8 11h8m-8 4h5"/></svg><span></span></button>
 <button id="reading-time" type="button" aria-haspopup="dialog" aria-controls="reading-stats" data-i18n-aria-description="reading_speed_open" hidden>
 <span id="time-single"></span>
 <span id="time-pair" hidden>
@@ -40,17 +42,17 @@
 <span><span data-i18n="reading_book_left"></span><strong id="time-book"></strong></span>
 </span>
 <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 4 4 4-4 4"/></svg></button>
-<button id="image-options" type="button" aria-haspopup="dialog" hidden>
+<button id="image-options" type="button" data-i18n-title="image_layout" aria-haspopup="dialog" hidden>
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M3 11h9"/></svg>
 <span></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
 </button>
+</div>
 <div id="image-thumbnail" hidden><img alt=""><span></span></div>
 <div class="page-line">
 <div id="fine-pages" hidden><button type="button"></button><button type="button"></button><button type="button"></button><button type="button"></button><button type="button"></button></div>
 <div class="page-slider-wrap"><div id="chapter-marks" aria-hidden="true"></div><input type="range" id="page-slider" min="1" max="1" value="1" data-i18n-aria-label="page_number_label" disabled></div><button id="position" data-i18n-aria-label="go_to_page" disabled>…</button></div>
 </footer>
-<section id="navigation" class="reader-dropdown" data-i18n-aria-label="search_and_navigation" hidden>
-<div class="menu-items"><button id="chapters" data-i18n="table_of_contents"></button><button id="jump-menu" data-i18n="go_to_page"></button></div>
+<section id="navigation" class="reader-dropdown" data-i18n-aria-label="find" hidden>
 <form id="word-form"><input id="word-query" type="search" enterkeyhint="search" maxlength="128" data-i18n-aria-label="search_phrase" data-i18n-placeholder="search_phrase"><button id="word-submit" type="submit" data-i18n-aria-label="find" disabled><span class="search-icon" aria-hidden="true"></span></button></form>
 <p id="word-status" role="status"></p>
 <div id="word-results" class="menu-items"></div>
@@ -60,13 +62,13 @@
 <dialog id="image-settings" aria-labelledby="image-layout-title">
 <h3 id="image-layout-title" data-i18n="image_layout"></h3>
 <div class="layout-options">
-<button type="button" data-image-mode="auto"></button>
 <button type="button" data-image-mode="comic" data-i18n="layout_comic"></button>
 <button type="button" data-image-mode="manga" data-i18n="layout_manga"></button>
 <button type="button" data-image-mode="strip" data-i18n="layout_strip"></button>
 <button type="button" data-image-mode="scroll" data-i18n="layout_scroll"></button>
 <button type="button" data-image-mode="pages" data-i18n="layout_pages"></button>
 </div>
+<p id="mode-explanation" hidden></p>
 <p data-i18n="layout_hint"></p>
 <label><input id="image-split" type="checkbox"><span data-i18n="layout_split"></span></label>
 <label><input id="image-trim" type="checkbox"><span data-i18n="layout_trim"></span></label>
@@ -78,14 +80,12 @@
 <section id="options-menu" class="reader-dropdown" data-i18n-aria-label="actions" hidden>
 <div class="menu-items">
 <button id="settings" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h7m4 0h5M4 12h3m4 0h9M4 18h10m4 0h2"/><circle cx="13" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="16" cy="18" r="2"/></svg><span data-i18n="reading_settings"></span></button>
+<button id="bookmarks-menu" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1Z"/></svg><span data-i18n="bookmarks"></span></button>
 <button id="auto-menu" type="button" disabled aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 10h10M4 15h6M4 20h6M15 13l6 4-6 4Z"/></svg><span data-i18n="auto_reading"></span></button>
 <button id="read-aloud" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6.5 9H4v6h2.5l4.5 4V5ZM15 9a4 4 0 0 1 0 6m2.8-8.8a8 8 0 0 1 0 11.6"/></svg><span data-i18n="read_aloud"></span></button>
 <button id="sleep-timer" type="button" hidden aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="8"/><path d="M10 2h4m-2 0v4m6 2 2-2m-8 4v4l3 2"/></svg><span data-i18n="sleep_timer"></span></button>
 <button id="recent-books" type="button" hidden aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.5 7M3 5v6h6m3-4v5l3 2"/></svg><span data-i18n="recent_books"></span></button>
-<button id="pdf-mode" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2.5" width="16" height="19" rx="2"/><path d="M8 7h8M8 11h8m-8 4h5"/></svg><span></span></button>
-<button id="pdf-ocr" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V4h5m8 0h5v4m0 8v4h-5m-8 0H3v-4M8 9h8m-4 0v7m-2 0h4"/></svg><span></span></button>
 <button id="zoom-page" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15 15 5 5M7.5 10.5h6m-3-3v6"/></svg><span data-i18n="zoom_page"></span></button>
-<button id="bookmarks-menu" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1Z"/></svg><span data-i18n="bookmarks"></span></button>
 <button id="next-volume" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 6.5C9.7 5.5 8.3 5 6.5 5H4v12h2.5c1.8 0 3.2.5 4.5 1.5m0-12C12.3 5.5 13.7 5 15.5 5H18v3m-7-1.5v12m3-5.5h6m-2.5-2.5L20 13l-2.5 2.5"/></svg><span data-i18n="next_volume"></span></button>
 <button id="share-book" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m-3.5 3.5L12 4l3.5 3.5M7 11H6a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7a1 1 0 0 0-1-1h-1"/></svg><span data-i18n="share_file"></span></button>
 <button id="orientation-menu" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="7" width="8" height="13" rx="1.5"/><path d="M14 4a5 5 0 0 1 5 5m-2.5-1.5L19 10l2.5-2.5M8.5 17h1"/></svg><span data-i18n="screen_orientation"></span></button>
@@ -114,9 +114,12 @@
 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7.5 3v4m9-4v4M3 10h18m-13 5h2m4 0h2"/></svg>
 </button><button type="button" data-close data-i18n-aria-label="close"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
 <dl class="reading-speed-values">
+<div><dt data-i18n="reading_chapter_left"></dt><dd id="estimate-chapter"></dd></div>
+<div><dt data-i18n="reading_book_left"></dt><dd id="estimate-book"></dd></div>
 <div><dt data-i18n="reading_speed_overall"></dt><dd id="reading-speed-overall"></dd></div>
 <div><dt data-i18n="reading_speed_book"></dt><dd id="reading-speed-book"></dd></div>
 </dl>
+<p id="estimate-pending" data-i18n="reading_time_pending" hidden></p>
 <button id="open-dates" type="button" aria-haspopup="dialog" data-i18n-aria-description="reading_dates">
 <span data-i18n="reading_elapsed"></span><strong id="reading-elapsed"></strong>
 <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 4 4 4-4 4"/></svg>
@@ -148,24 +151,6 @@
 </dl>
 <div id="calendar-trend"></div>
 </div>
-<button id="open-goal" type="button" aria-haspopup="dialog" aria-controls="goal-editor">
-<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle id="goal-ring" cx="12" cy="12" r="9" pathLength="100" transform="rotate(-90 12 12)"/><circle id="goal-center" cx="12" cy="12" r="4"/><path id="goal-check" d="m8 12 3 3 5-6"/></svg>
-<span id="goal-name" data-i18n="goal_title"></span><span id="goal-value"></span>
-<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
-</button>
-</dialog>
-<dialog id="goal-editor" aria-labelledby="goal-title">
-<div class="dialog-title">
-<strong id="goal-title" data-i18n="goal_title"></strong>
-<button type="button" data-close data-i18n-aria-label="close"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
-</div>
-<form id="goal-form" novalidate>
-<label for="goal-minutes"><span data-i18n="goal_minutes"></span>
-<input id="goal-minutes" type="number" inputmode="numeric" min="1" max="1440" step="1" required aria-describedby="goal-info"></label>
-<div id="goal-presets"><button type="button">15</button><button type="button">30</button><button type="button">45</button><button type="button">60</button></div>
-<p id="goal-info" data-i18n="goal_info"></p>
-<div id="goal-actions"><button type="button" id="goal-off" data-i18n="goal_off"></button><button type="submit" id="goal-save" data-i18n="goal_save"></button></div>
-</form>
 </dialog>
 <dialog id="bookmarks" aria-labelledby="bookmarks-title">
 <header class="dialog-title">
@@ -174,11 +159,12 @@
 <button id="bookmark-next" type="button" data-i18n-aria-label="bookmark_next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
 <button type="button" data-close data-i18n-aria-label="close_bookmarks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
 </header>
+<div id="draft-passage" hidden><span></span><button type="button" data-i18n-aria-label="detach_quote">×</button></div>
 <form id="bookmark-form">
 <button id="bookmark-new-color" class="bookmark-color" type="button" aria-haspopup="dialog"></button>
 <input id="bookmark-note" maxlength="160" data-i18n-placeholder="note_optional" data-i18n-aria-label="bookmark_note">
 <button type="button" id="bookmark-new-tags"></button>
-<button type="submit" data-i18n-aria-label="add_bookmark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+<button id="bookmark-save" type="submit" data-i18n-aria-label="add_bookmark"><span hidden data-i18n="tag_save"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
 </form>
 <div id="bookmark-draft-tags" class="bookmark-tags" hidden></div>
 <div id="bookmark-tag-filter" class="tag-chips" hidden></div>
@@ -186,7 +172,16 @@
 <div id="bookmark-feedback" hidden><span id="bookmark-feedback-text" role="status"></span><button id="bookmark-undo" type="button" data-i18n="undo"></button></div>
 <p id="bookmarks-empty" data-i18n="bookmarks_empty"></p><div id="bookmark-entries"></div></dialog>
 <template id="tag-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5a2 2 0 0 1 2-2h7l9 9a1.5 1.5 0 0 1 0 2l-7 7a1.5 1.5 0 0 1-2 0l-9-9Z"/><circle cx="8" cy="8" r="1.25"/></svg></template>
-<div id="quote-stored" hidden><span role="status" data-i18n="quote_stored"></span><button type="button" data-i18n="note_tags"></button></div>
+<div id="quote-stored" hidden>
+<span role="status" data-i18n="quote_stored"></span>
+<button id="quote-tags" type="button" data-i18n="note_tags"></button>
+<button id="quote-undo" type="button" data-i18n="undo"></button>
+</div>
+<dialog id="book-details" aria-labelledby="book-full-title">
+<strong id="book-full-title" dir="auto"></strong>
+<p id="book-full-author" dir="auto"></p>
+<button type="button" data-close data-i18n="close"></button>
+</dialog>
 <dialog id="tag-editor" aria-labelledby="tag-title">
 <form id="tag-form">
 <div class="dialog-title"><strong id="tag-title" data-i18n="note_tags"></strong><button type="button" data-close data-i18n-aria-label="close">×</button></div>
@@ -206,7 +201,8 @@
 </dialog>
 <dialog id="toc"><div class="dialog-title"><strong data-i18n="table_of_contents"></strong><button type="button" data-close data-i18n-aria-label="close_contents">×</button></div><div id="entries"></div></dialog>
 <dialog id="jump"><div class="dialog-title"><strong data-i18n="go_to_page"></strong><button type="button" data-close data-i18n-aria-label="close">×</button></div>
-<form id="jump-form"><label for="page-number" id="page-description" data-i18n="page_number_label"></label><input id="page-number" type="text" inputmode="numeric" pattern="[0-9]+" required data-i18n-aria-label="page_number_label"><button type="submit" data-i18n="go"></button><div id="page-error" role="status"></div></form></dialog>
+<form id="jump-form"><label for="page-number" id="page-description" data-i18n="page_number_label"></label><input id="page-number" type="text" inputmode="numeric" pattern="[0-9]+" required data-i18n-aria-label="page_number_label"><button type="submit" data-i18n="go"></button><div id="page-error" role="status"></div></form>
+<button id="chapters" type="button" data-i18n="table_of_contents" aria-haspopup="dialog" aria-controls="toc" hidden></button></dialog>
 <dialog id="preview"><div class="dialog-title"><strong id="preview-title" data-i18n="link"></strong><button type="button" data-close data-i18n-aria-label="close_link">×</button></div><div id="preview-content"></div></dialog>
 <dialog id="image-viewer" data-i18n-aria-label="illustration">
 <div class="image-viewport" tabindex="-1" autofocus><img alt="" hidden draggable="false"><p role="status" hidden></p></div>

@@ -45,8 +45,8 @@ final class ReadingBrightness {
         background.setCornerRadius(activity.dp(7));
         feedback.setBackground(background);
         feedback.setVisibility(View.GONE);
-        FrameLayout.LayoutParams position=new FrameLayout.LayoutParams(-2,-2,Gravity.LEFT|Gravity.CENTER_VERTICAL);
-        position.leftMargin=activity.dp(18);
+        FrameLayout.LayoutParams position=new FrameLayout.LayoutParams(-2,-2,Gravity.START|Gravity.CENTER_VERTICAL);
+        position.setMarginStart(activity.dp(18));
         root.addView(feedback,position);
         hide=()->feedback.setVisibility(View.GONE);
     }

@@ -39,6 +39,9 @@ final class LibraryRefreshLayout extends FrameLayout {
         this.books=books;
         this.canRefresh=canRefresh;
         this.refresh=refresh;
+        for(View target:new View[]{books,empty})
+            androidx.core.view.ViewCompat.addAccessibilityAction(target,host.getString(R.string.refresh_library),
+                (view,args)->performClick());
         touchSlop=ViewConfiguration.get(host).getScaledTouchSlop();
         maxFingerTravel=host.dp(248);
         indicatorSize=host.dp(40);
@@ -147,6 +150,13 @@ final class LibraryRefreshLayout extends FrameLayout {
         return false;
     }
 
+    @Override public boolean performClick(){
+        if(refreshing||!canRefresh.getAsBoolean())return false;
+        super.performClick();
+        refresh.run();
+        return true;
+    }
+
     @Override public boolean onTouchEvent(MotionEvent event){
         if(!dragging)return super.onTouchEvent(event);
         int action=event.getActionMasked(),index=event.findPointerIndex(pointer);
@@ -157,7 +167,7 @@ final class LibraryRefreshLayout extends FrameLayout {
             boolean submit=!refreshing&&action==MotionEvent.ACTION_UP&&index>=0&&
                 dragDistance(event.getY(index)-downY)>=trigger&&canRefresh.getAsBoolean();
             dragging=false;pointer=-1;
-            if(submit)refresh.run();
+            if(submit)performClick();
             if(!refreshing)move(0);
         }
         return true;

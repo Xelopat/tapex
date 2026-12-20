@@ -10,7 +10,7 @@ import java.io.IOException;
 import java.util.*;
 
 final class BookShortcuts {
-    private static final String ACTION="ru.readex.reader.OPEN_PINNED_BOOK";
+    private static final String ACTION=BuildConfig.APPLICATION_ID+".OPEN_PINNED_BOOK";
     static final String EXTRA="book-shortcut";
     private static final String PREFS="book-shortcuts";
 

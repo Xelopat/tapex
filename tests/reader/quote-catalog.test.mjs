@@ -25,7 +25,7 @@ for (const [category, asset, count] of [
     test(category + ' • the app pins the published catalog without packaging the illustrations', () => {
         assert.deepEqual(JSON.parse(readFileSync(packed)), catalog)
         assert.equal(catalog.category, category)
-        assert.equal(catalog.baseUrl, 'https://tapex.xelopat.ru/quote-backgrounds/' + category + '/')
+        assert.equal(catalog.baseUrl, 'https://tapex-reader.ru/quote-backgrounds/' + category + '/')
         assert.equal(catalog.backgrounds.length, count)
         const webps = readdirSync(base).filter(name => name.endsWith('.webp'))
         assert.deepEqual(catalog.backgrounds.map(item => item.file).sort(), webps.sort())

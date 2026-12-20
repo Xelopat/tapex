@@ -51,7 +51,16 @@ final class WinterDecor extends FrameLayout {
         power=host.getSystemService(PowerManager.class);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         headerSpace=host.dp(12);
-        snow=new FrameLayout(host);
+        // Keep the moving layer out of the text column and controls.
+        snow=new FrameLayout(host){
+            @Override protected void dispatchDraw(Canvas canvas){
+                int edge=host.dp(10);
+                int checkpoint=canvas.save();
+                canvas.clipOutRect(edge,0,getWidth()-edge,getHeight());
+                super.dispatchDraw(canvas);
+                canvas.restoreToCount(checkpoint);
+            }
+        };
         addView(snow,new LayoutParams(-1,-1));
         lights=new ImageView(host);
         lights.setScaleType(ImageView.ScaleType.FIT_XY);
@@ -213,7 +222,7 @@ final class WinterDecor extends FrameLayout {
             Canvas canvas=new Canvas(strip);
             dot.setAlpha(43+depth*20);
             for(int i=0;i<count;i++){
-                int x=margin+(int)((i+random.nextFloat())*width/count);
+                int x=margin+(i%2==0?0:width-size);
                 int y=random.nextInt(Math.max(1,period-size));
                 if(depth==2){
                     icon.setBounds(x,y,x+size,y+size);
@@ -233,7 +242,7 @@ final class WinterDecor extends FrameLayout {
             down.setDuration(Math.max(1000,Math.round(1000*period/(dp*(15+depth*7)))));
             down.setInterpolator(new LinearInterpolator());
             down.setRepeatCount(ValueAnimator.INFINITE);
-            ObjectAnimator drift=ObjectAnimator.ofFloat(layer,TRANSLATION_X,0f,dp*(depth==1?-10:11));
+            ObjectAnimator drift=ObjectAnimator.ofFloat(layer,TRANSLATION_X,0f,dp*(depth==1?-2:2));
             drift.setDuration(5100-depth*1100);
             drift.setRepeatCount(ValueAnimator.INFINITE);
             drift.setRepeatMode(ValueAnimator.REVERSE);

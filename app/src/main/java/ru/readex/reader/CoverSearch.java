@@ -6,17 +6,17 @@ import java.io.*;
 import java.net.URL;
 import java.util.*;
 
-/** Covers from the enabled built-in OPDS feeds. Only the title leaves the device. */
+/** Covers from the enabled, supported OPDS feeds. Only the title leaves the device. */
 final class CoverSearch {
     private static final int LIMIT=2*1024*1024;
     private CoverSearch(){}
 
     static List<CatalogSearch.Source> sources(Context context){
-        Set<String> disabled=context.getSharedPreferences("network-libraries",0)
-                .getStringSet("disabled",Collections.emptySet());
-        List<CatalogSearch.Source> sources=new ArrayList<>(Arrays.asList(
-                new CatalogSearch.Source("Fantasy Worlds",CatalogSearch.Source.FANTASY,false),
-                new CatalogSearch.Source("CoolLib",CatalogSearch.Source.COOLLIB,false)));
+        android.content.SharedPreferences saved=context.getSharedPreferences("network-libraries",0);
+        Set<String> disabled=saved.getStringSet("disabled",Collections.emptySet());
+        List<CatalogSearch.Source> sources=NetworkLibrary.customSources(saved);
+        sources.removeIf(s->!s.directSearch());
+        sources.add(new CatalogSearch.Source("Project Gutenberg",Opds.GUTENBERG,false));
         sources.removeIf(s->disabled.contains(s.url)||disabled.contains(s.url+"/"));
         return sources;
     }
@@ -104,11 +104,28 @@ final class CoverSearch {
         }
     }
 
+    // Search results link to a detail feed. Derive the standard cover URL locally
+    // so ranking does not require fetching a detail page for every match.
+    static void addGutenbergCovers(Opds.Page page) throws java.net.MalformedURLException {
+        for(Opds.Entry row:page.rows){
+            if(row.cover!=null||row.section==null||!"www.gutenberg.org".equalsIgnoreCase(row.section.getHost()))continue;
+            java.util.regex.Matcher match=java.util.regex.Pattern.compile("/ebooks/([0-9]+)\\.opds/?").matcher(row.section.getPath());
+            if(!match.matches())continue;
+            String id=match.group(1);
+            row.cover=new URL("https://www.gutenberg.org/cache/epub/"+id+"/pg"+id+".cover.medium.jpg");
+            page.covers.add(row);
+        }
+    }
+
     static void find(CatalogSearch.Source source,String title,String author,String series,String volume,
                      java.util.function.Consumer<Choice> receive) throws Exception {
         URL root=new URL(source.url);
         CatalogClient client=new CatalogClient(root,true);
-        Opds.Page page=client.page(source.directTemplate(),query(title));
+        Opds.Page page;
+        if(source.url.equals(Opds.GUTENBERG)){
+            page=client.page(Opds.resolve(root,"/ebooks/search.opds/?query={searchTerms}"),query(title));
+            addGutenbergCovers(page);
+        }else page=client.page(source.directTemplate(),query(title));
         Map<Opds.Entry,Integer> scores=new HashMap<>();
         for(Opds.Entry row:page.covers){
             if(!root.getAuthority().equalsIgnoreCase(row.cover.getAuthority())||!"https".equals(row.cover.getProtocol()))continue;

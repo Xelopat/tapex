@@ -297,7 +297,7 @@ function vocabularyPassage({doc,range}){
         part.setStart(range.endContainer,range.endOffset)
         example=vocabularyExample(before,text,part.toString())
     }
-    return {text,example,book:document.getElementById('title')?.textContent?.trim().slice(0,240)||'',
+    return {text,example,...(document.tapexSourceHash?{sourceHash:document.tapexSourceHash}:{}),book:document.getElementById('title')?.textContent?.trim().slice(0,240)||'',
         language:doc.documentElement.lang||doc.documentElement.getAttribute('xml:lang')||''}
 }
 

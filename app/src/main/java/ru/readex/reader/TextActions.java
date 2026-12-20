@@ -11,7 +11,7 @@ import java.util.function.Consumer;
 
 /** Device-local bindings. Never deserialize or launch arbitrary components from a book or a backup. */
 final class TextActions {
-    static final String DICTIONARY="dictionary";
+    static final String DICTIONARY="dictionary",NOTE="note";
     static final String BOOKMARK="bookmark", COPY="copy", TRANSLATE="translate", SHARE="share", WEB="web", CARD="quote-card";
     private static final String PREFS="selection-toolbar", SLOTS="slots", HIDDEN="hidden", TRANSLATOR="translator";
     private final SharedPreferences prefs;
@@ -58,6 +58,7 @@ final class TextActions {
         builtin(BOOKMARK,R.string.add_bookmark,R.drawable.selection_bookmark);
         builtin(COPY,R.string.text_selection_copy,R.drawable.selection_copy);
         builtin(TRANSLATE,R.string.text_selection_translate,R.drawable.selection_translate);
+        builtin(NOTE,R.string.selection_add_note,R.drawable.selection_note);
         builtin(WEB,R.string.text_selection_web,R.drawable.selection_search);
         builtin(DICTIONARY,R.string.dictionary_add,R.drawable.selection_dictionary);
         builtin(CARD,R.string.quote_card,R.drawable.selection_card);

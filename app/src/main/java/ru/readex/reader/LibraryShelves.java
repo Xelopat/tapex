@@ -52,6 +52,20 @@ final class LibraryShelves {
     }
     static boolean special(String key){return FAVORITES.equals(key)||QUEUE.equals(key);}
     Map<String,Integer> order(String key){return orders.getOrDefault(key,Collections.emptyMap());}
+    void syncMember(String key,String id,boolean present,int rank){
+        if(key.startsWith("group:")){
+            String name=groupFor(key.substring(6));
+            if(present)groups.computeIfAbsent(name,k->new LinkedHashSet<>()).add(id);
+            else if(groups.containsKey(name)){
+                Set<String> members=groups.get(name);
+                members.remove(id);
+                if(members.isEmpty())groups.remove(name);
+            }
+            key="group:"+name;
+        }else if(!special(key))throw new IllegalArgumentException();
+        if(present&&rank>=0)orders.computeIfAbsent(key,k->new HashMap<>()).put(id,rank);
+        else if(orders.containsKey(key))orders.get(key).remove(id);
+    }
     void toggle(String key,Collection<String> ids,boolean remove){
         Map<String,Integer> ranks=orders.computeIfAbsent(key,k->new HashMap<>());
         if(remove)ranks.keySet().removeAll(ids);

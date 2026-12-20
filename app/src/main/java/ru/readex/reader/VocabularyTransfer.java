@@ -40,7 +40,7 @@ final class VocabularyTransfer {
         return bytes;
     }
 
-    private static JSONObject portable(Vocabulary.Word word) throws JSONException {
+    static JSONObject portable(Vocabulary.Word word) throws JSONException {
         JSONObject data=new JSONObject().put("word",word.text).put("time",word.time)
             .put("id",word.data.getString("id")).put("meaning",word.meaning).put("unified",true);
         copySource(data,word);
@@ -69,7 +69,7 @@ final class VocabularyTransfer {
         return (String)value;
     }
 
-    private static Vocabulary.Word read(JSONObject card) throws JSONException,IOException {
+    static Vocabulary.Word read(JSONObject card) throws JSONException,IOException {
         String title=string(card,"word"),language=string(card,"language"),id=string(card,"id");
         if(!Vocabulary.valid(title)||!title.equals(Vocabulary.clean(title))||!language.matches("(?:[a-z]{2,8})?")||
                 !id.matches("[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")||card.getLong("time")<0||

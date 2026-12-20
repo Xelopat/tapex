@@ -25,7 +25,7 @@ final class ReadingFonts {
 
     static boolean isCatalogId(String id){return ID.matcher(id).matches();}
 
-    private static synchronized JSONObject catalog(Context context) throws IOException {
+    static synchronized JSONObject catalog(Context context) throws IOException {
         if(catalog!=null)return catalog;
         try(InputStream asset=context.getAssets().open(CATALOG)){
             ByteArrayOutputStream content=new ByteArrayOutputStream();

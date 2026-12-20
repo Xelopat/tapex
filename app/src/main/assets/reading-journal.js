@@ -1,6 +1,7 @@
 // Civil dates stay in the local day in which the interval was recorded.
 const prefix='reading-day:'
 const sourceKey='reading-journal-source'
+export const privateSource='000000000000000000000000'
 export const goalKey='reading-goal-minutes'
 export const validGoal=n=>Number.isInteger(n)&&n>=0&&n<=1440
 
@@ -89,7 +90,7 @@ export class ReadingJournal {
     }
     flush(){
         if(!this.pending.size)return
-        let id=this.storage.getItem(sourceKey)
+        let id=this.localOnly?privateSource:this.storage.getItem(sourceKey)
         if(!/^[a-f0-9]{24}$/.test(id)){
             id=Array.from(crypto.getRandomValues(new Uint8Array(12)),n=>n.toString(16).padStart(2,'0')).join('')
             this.storage.setItem(sourceKey,id)

@@ -16,8 +16,10 @@ import org.json.JSONObject;
 
 /** Run on a disposable Android emulator with the app and test APK signed alike. */
 public final class ShelfTransferTest extends Instrumentation {
-    private boolean cloudOnly;
+    private boolean cloudOnly,storageOnly,legacyWebViewOnly;
     @Override public void onCreate(Bundle args){
+        legacyWebViewOnly=args!=null&&"true".equals(args.getString("legacy"));
+        storageOnly=args!=null&&"true".equals(args.getString("storage"));
         cloudOnly=args!=null&&"true".equals(args.getString("cloud"));
         super.onCreate(args);
         start();
@@ -25,9 +27,31 @@ public final class ShelfTransferTest extends Instrumentation {
     @Override public void onStart(){
         Bundle result=new Bundle();
         try{
+            verifyVariant(getTargetContext());
+            check(!ReaderWeb.supports("Chrome/69.0.0")&&!ReaderWeb.supports("Chrome/92.1.0")
+                &&ReaderWeb.supports("Chrome/93.0.0")&&ReaderWeb.supports("Chrome/133.0.0"),"WebView compatibility");
+            if(legacyWebViewOnly){
+                unavailableWebView(getTargetContext());
+                result.putString("stream","PASS unavailable WebView, API "+android.os.Build.VERSION.SDK_INT);
+                finish(-1,result);
+                return;
+            }
+            RuntimeException fake=new IllegalStateException("some sensitive test path");
+            fake.setStackTrace(new StackTraceElement[]{
+                new StackTraceElement("ru.readex.reader.ReaderActivity","onCreate","/sdcard/private/fake.fb2",42),
+                new StackTraceElement("com.external.Other","doNotInclude","private",54)});
+            String report=TapexApplication.summary(fake);
+            check(report.endsWith("ReaderActivity.onCreate:42")&&!report.contains("sensitive")
+                &&!report.contains("private")&&!report.contains("fake.fb2")&&!report.contains("doNotInclude"),"minimal crash summary");
+            if(!cloudOnly)verifiedRemoval(getTargetContext());
+            if(storageOnly){
+                result.putString("stream","PASS verified removal and same-size replacement, API "+android.os.Build.VERSION.SDK_INT);
+                finish(-1,result);
+                return;
+            }
             if(cloudOnly){
                 cloud();
-                result.putString("stream","PASS cloud WebView, WebDAV parsing and Keystore");
+                result.putString("stream","PASS cloud WebView, previous provider migration and scheduler");
                 finish(-1,result);
                 return;
             }
@@ -50,28 +74,155 @@ public final class ShelfTransferTest extends Instrumentation {
             networkCatalogs(getTargetContext());
             searchAndComics(getTargetContext());
             combinedSearch();
+            downloadAliases();
             catalogHashes(getTargetContext());
             test(getTargetContext());
-            result.putString("stream","PASS shelf order, cloud WebView, WebDAV parsing, Keystore, copy counts, edition matching, duplicate merge, file edits, ZIP, renamed files, shortcut resolution, reading styles, reading filters, smart collections, note tags, launch themes, widget privacy, speech pauses, voice filtering, vocabulary, selection defaults, card signature, OPDS, Calibre, Fantasy Worlds, CoolLib, wrapped CBZ and catalog digests");
+            result.putString("stream","PASS shelf order, cloud WebView, previous provider migration, copy counts, edition matching, duplicate merge, file edits, ZIP, renamed files, shortcut resolution, reading styles, reading filters, smart collections, note tags, launch themes, widget privacy, speech pauses, voice filtering, vocabulary, selection defaults, card signature, OPDS, Calibre, Fantasy Worlds, CoolLib, wrapped CBZ and catalog digests");
             finish(-1,result);
         }catch(Throwable failure){
             result.putString("stream",android.util.Log.getStackTraceString(failure));
             finish(0,result);
         }
     }
+    private void previewCache(Context app)throws Exception{
+        class Packs implements CloudPreviews.Store {
+            final Map<String,byte[]> data=new HashMap<>();
+            int gets,puts;
+            public boolean hasCovers(String id){return data.containsKey(id);}
+            public void checkActive(){}
+            public String putCovers(byte[] bytes){
+                puts++;
+                String key=CloudPreviews.hash(bytes);
+                data.put(key,bytes);
+                return key;
+            }
+            public byte[] getCovers(String key){gets++;return data.get(key);}
+        }
+        Packs packs=new Packs();
+        CloudPreviews previews=new CloudPreviews(app,packs);
+        JSONObject remote=new JSONObject();
+        String[] ids={"a".repeat(64),"b".repeat(64)};
+        List<String> custom=new ArrayList<>();
+        try{
+            for(int i=0;i<2;i++){
+                Book book=new Book("Cloud.epub","/data/test/preview-"+i);
+                custom.add(book.readerId());
+                Bitmap image=Bitmap.createBitmap(480,720,Bitmap.Config.ARGB_8888);
+                image.eraseColor(i==0?Color.RED:Color.BLUE);
+                BookCovers.setCustom(app,Collections.singletonList(book.readerId()),image);
+                JSONObject entry=new JSONObject().put("name","Test.epub").put("title","Title").put("author","Author")
+                    .put("series","Cycle").put("volume",i+1).put("size",5);
+                previews.stage(book,entry,null);
+                remote.put(ids[i],entry);
+            }
+            previews.flush();
+            check(packs.puts==1,"one pack for two covers");
+            CloudPreviews.clear(app);
+            previews.preload(remote);
+            previews.preload(remote);
+            check(packs.gets==1,"unchanged previews are not fetched again");
+            for(int i=0;i<2;i++){
+                JSONObject entry=remote.getJSONObject(ids[i]);
+                CloudLibrary.Remote row=new CloudLibrary.Remote(ids[i],entry);
+                Bitmap preview=BookCovers.load(app,row,CatalogRules.load(app));
+                check(preview!=null&&preview.getWidth()<=128&&preview.getHeight()<=180,"thumbnail bounds");
+                check((Color.red(preview.getPixel(0,0))>128)==(i==0),"correct preview");
+                check(row.volume==i+1&&row.seriesKey().equals(Book.seriesKey("Cycle","Author")),"cloud series and volume");
+                previews.stage(new Book("Cloud.epub","/data/test/preview-"+i),new JSONObject(),entry);
+            }
+            previews.flush();
+            check(packs.puts==1,"unchanged covers are not published again");
+            CloudPreviews.clear(app);
+            previews.preload(remote);
+            check(packs.gets==2,"evicted previews are restored");
+        }finally{
+            BookCovers.setCustom(app,custom,null);
+            CloudPreviews.clear(app);
+        }
+    }
+
+    private void partialDownloads(Context context)throws Exception{
+        byte[] body=("qa-"+UUID.randomUUID()).getBytes(UTF_8);
+        String key=CloudPreviews.hash(body);
+        String next=CloudPreviews.hash((key+"-next").getBytes(UTF_8));
+        JSONObject data=new JSONObject().put("name","Test.txt").put("title","Test")
+            .put("author","Author").put("size",body.length).put("series","Cycle").put("volume",1);
+        CloudLibrary.Remote first=new CloudLibrary.Remote(key,data);
+        CloudLibrary.Remote second=new CloudLibrary.Remote(next,data);
+        class FakeSource implements CloudLibrary.BookSource {
+            int calls;
+            public void checkActive(){}
+            public void getBook(String ignored,String digest,long size,File file)throws Exception{
+                calls++;
+                if(key.equals(digest)){Files.write(file.toPath(),body);return;}
+                Files.write(file.toPath(),new byte[]{1,2});
+                throw new CloudFiles.Problem(R.string.sync_paused);
+            }
+        }
+        FakeSource files=new FakeSource();
+        File parent=new File(context.getFilesDir(),"transferred-books");
+        File one=new File(parent,key),two=new File(parent,next);
+        check(!one.exists()&&!two.exists(),"fresh test destinations");
+        try{
+            CloudLibrary.Downloads downloads=new CloudLibrary.Downloads(context);
+            Book done=downloads.receive(context,files,CloudSync.prefs(context),first);
+            boolean interrupted=false;
+            try{downloads.receive(context,files,CloudSync.prefs(context),second);}
+            catch(CloudFiles.Problem e){interrupted=e.label==R.string.sync_paused;}
+            check(interrupted&&two.list().length==0&&Arrays.equals(body,Files.readAllBytes(new File(done.location).toPath())),
+                "interrupted download cleans only the incomplete file");
+            Book again=new CloudLibrary.Downloads(context).receive(context,files,CloudSync.prefs(context),first);
+            check(again.identity.equals(done.identity)&&files.calls==2,"retry reuses verified local file");
+        }finally{
+            File target=new File(one,"Test.txt");
+            new BookEdits(context).remove(Collections.singleton(target.getAbsolutePath()));
+            target.delete();one.delete();two.delete();
+        }
+    }
+
+    private void verifyVariant(Context context)throws Exception{
+        String pkg=context.getPackageName();
+        check("ru.tapex.reader.debug".equals(pkg),"instrumentation must target Tapex Debug");
+        android.content.pm.PackageManager pm=context.getPackageManager();
+        android.content.pm.ProviderInfo provider=pm.resolveContentProvider(pkg+".share",0);
+        check(provider!=null&&pkg.equals(provider.packageName)&&BookShare.class.getName().equals(provider.name),
+            "sharing belongs to this installation");
+        check(!AppUpdates.websiteChannel(false,"")&&!AppUpdates.websiteChannel(true,"configured")
+            &&AppUpdates.websiteChannel(false,"configured"),"only explicit website builds offer downloads");
+        check(!AppUpdates.supportsWebsiteUpdates(context),"debug does not offer website updates");
+    }
+
+    private void unavailableWebView(Context context)throws Exception{
+        int message=R.string.webview_data_unavailable;
+        check(ReaderWeb.dataError(context,R.string.sync_invalid)==message
+            &&CloudSync.errorLabel("webview_data_unavailable")==message&&!CloudSyncJob.retryable(message),
+            "explain missing provider without scheduling retries");
+        java.util.concurrent.CompletableFuture<String> snapshot=new java.util.concurrent.CompletableFuture<>();
+        java.util.concurrent.CompletableFuture<String> notes=new java.util.concurrent.CompletableFuture<>();
+        java.util.concurrent.CompletableFuture<JSONObject> sync=new java.util.concurrent.CompletableFuture<>();
+        String revision=ReadingBackup.lastRestore();
+        runOnMainSync(()->{
+            ReadingBackup.transferSnapshot(context,snapshot::complete);
+            ReadingBackup.readNotes(context,notes::complete);
+            ReadingBackup.synchronize(context,"test",new org.json.JSONArray(),"",()->true,sync::complete);
+        });
+        check(snapshot.get(5,java.util.concurrent.TimeUnit.SECONDS)==null
+            &&notes.get(5,java.util.concurrent.TimeUnit.SECONDS)==null
+            &&sync.get(5,java.util.concurrent.TimeUnit.SECONDS)==null
+            &&java.util.Objects.equals(revision,ReadingBackup.lastRestore()),"no empty snapshots or writes");
+    }
+
     private void cloud()throws Exception{
         Context context=getTargetContext();
         check(!CloudSync.prefs(context).contains(CloudSync.TYPE),"use a clean emulator without a cloud account");
+        previewCache(context);
+        partialDownloads(context);
         String id="0123456789abcdef0123456789abcdef";
-        String file="tapex-v1-"+id+".json";
-        String xml="<d:multistatus xmlns:d='DAV:'><d:response><d:href>/Tapex/"+file+"</d:href></d:response></d:multistatus>";
-        CloudFiles dav=CloudFiles.yandex("test","dummy",id);
-        dav.parseDav(xml);
-        boolean duplicate=false;
-        try{dav.parseDav(xml);}catch(CloudFiles.Problem expected){duplicate=true;}
-        check(duplicate,"WebDAV namespace and filename");
-        String protectedValue=CloudSync.protect("demo","test-secret");
-        check(!protectedValue.contains("test-secret")&&CloudSync.unlock(protectedValue).getString(1).equals("test-secret"),"Android Keystore");
+        CloudSync.prefs(context).edit().putString(CloudSync.TYPE,"yandex")
+            .putString("auth","obsolete").putBoolean(CloudLibrary.CATALOG,true).apply();
+        android.content.SharedPreferences migrated=CloudSync.prefs(context);
+        check(!migrated.contains("auth")&&!migrated.contains(CloudSync.TYPE)&&migrated.contains("last-scope")
+            &&!migrated.contains(CloudLibrary.CATALOG),"former provider disconnected before Drive authorization");
         java.util.concurrent.CountDownLatch latch=new java.util.concurrent.CountDownLatch(1);
         java.util.concurrent.atomic.AtomicReference<JSONObject> output=new java.util.concurrent.atomic.AtomicReference<>();
         String digest="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -80,15 +231,176 @@ public final class ShelfTransferTest extends Instrumentation {
             .put("value",new JSONObject().put("index",2).put("offset",0.5).put("progress",32));
         JSONObject remote=new JSONObject().put("version",1).put("id",peer)
             .put("books",new JSONObject().put(digest,new JSONObject().put("pos",pos)));
-        runOnMainSync(()->ReadingBackup.synchronize(context,id,new org.json.JSONArray().put(remote),"",()->true,result->{
+        android.content.SharedPreferences prefs=CloudSync.prefs(context);
+        check(CloudLibrary.available(prefs).isEmpty(),"cloud disabled by default");
+        // Disconnect now retains the last applied baseline. The previous run
+        // removed this fixture locally, which would legitimately sync a deletion.
+        prefs.edit().remove("base-words").remove("applying-words").apply();
+        syncQueue(context,prefs);
+        prefs.edit().putBoolean(CloudData.SHELVES,true).putBoolean(CloudData.WORDS,true)
+            .putBoolean(CloudData.STATS,true).apply();
+        CloudData extra=new CloudData(context);
+        JSONObject card=new JSONObject().put("language","en").put("word","testword").put("time",1)
+            .put("id","12345678-4321-4321-4321-123456789012").put("unified",true)
+            .put("meaning","пример").put("examples",new org.json.JSONArray());
+        JSONObject clock=new JSONObject().put(peer,1);
+        extra.prepare(kind->{
+            JSONObject doc=new JSONObject().put("version",1).put("id",peer);
+            if(kind.equals(CloudData.STATS)){
+                doc.put("days",new JSONObject()).put("elapsed",new JSONObject())
+                    .put("dates",new JSONObject().put(digest,"2026-03-01/2026-03-10"));
+            }else{
+                boolean words=kind.equals(CloudData.WORDS);
+                JSONObject entry=new JSONObject().put("clock",clock).put("value",words?card:new JSONObject().put("rank",2));
+                doc.put("items",new JSONObject().put(words?"en|testword":digest+":group:CloudTest",entry));
+            }
+            return new org.json.JSONArray().put(doc);
+        });
+        runOnMainSync(()->ReadingBackup.synchronize(context,id,new org.json.JSONArray().put(remote),"",extra.input,()->true,result->{
             output.set(result);latch.countDown();
         }));
         check(latch.await(20,java.util.concurrent.TimeUnit.SECONDS)&&output.get()!=null&&output.get().has("count"),"sync WebView bridge");
         check(output.get().getJSONObject("upload").getJSONObject("books").getJSONObject(digest)
             .getJSONObject("pos").getJSONObject("value").getInt("progress")==32,"cross the native / JS boundary");
+        extra.apply(output.get().getJSONObject("sections"));
+        check(Vocabulary.storage(context).getString("en|testword","").contains("пример"),"synced vocabulary");
+        String baseWords=prefs.getString("base-words","");
+        prefs.edit().remove("base-words").putString("applying-words",
+            new JSONObject(baseWords).getJSONObject("items").toString()).apply();
+        CloudData interrupted=new CloudData(context);
+        interrupted.prepare(kind->new org.json.JSONArray());
+        check(new JSONObject(interrupted.input).getJSONObject("words").getJSONObject("base").getJSONObject("items")
+            .getJSONObject("en|testword").getJSONObject("clock").getInt(peer)==1,"resume applied vocabulary across JSON key order");
+        prefs.edit().putString("base-words",baseWords).remove("applying-words").apply();
+        JSONObject info=new JSONObject().put("name","Test.epub").put("title","Cloud title").put("author","Author").put("size",5);
+        CloudLibrary.Remote pending=new CloudLibrary.Remote(digest,info);
+        JSONObject second=new JSONObject(info.toString()).put("series","Cycle").put("volume",2);
+        JSONObject first=new JSONObject(second.toString()).put("volume",1).put("size",8);
+        CloudLibrary.Remote vol2=new CloudLibrary.Remote("2".repeat(64),second);
+        CloudLibrary.Remote vol1=new CloudLibrary.Remote("1".repeat(64),first);
+        List<CloudLibrary.Remote> candidates=Arrays.asList(vol2,pending,vol1,vol2);
+        CloudDownloads.Plan seriesPlan=new CloudDownloads.Plan(candidates,vol1.seriesKey());
+        check(seriesPlan.books.equals(Arrays.asList(vol1,vol2))&&seriesPlan.bytes==13,
+            "series plan excludes unrelated books, orders volumes and deduplicates");
+        CloudDownloads.Plan allPlan=new CloudDownloads.Plan(candidates,null);
+        check(allPlan.books.size()==3&&allPlan.bytes==18,"library plan deduplicates");
+        boolean rejected=false;
+        try{new CloudLibrary.Remote(digest,new JSONObject(info.toString()).put("name","../test.epub"));}
+        catch(java.io.IOException expected){rejected=true;}
+        check(rejected,"remote traversal");
+        CatalogRules defaults=new CatalogRules(CatalogRules.DEFAULT_EXTENSIONS,CatalogRules.DEFAULT_FOLDERS);
+        check(defaults.folders.isEmpty(),"fresh installs do not inherit private folder exclusions");
+        check(new CatalogRules("","Private").blocksFolder("/storage/emulated/0/Private/books"),"custom folder exclusion retained");
+        check("Title".equals(LibraryCoverTile.shelfText("Title")),"plain LTR label");
+        String rtl="القارب الصغير";
+        String display=LibraryCoverTile.shelfText(rtl);
+        check(display.contains(rtl)&&!android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(display,0,display.length()),
+            "RTL metadata retains its text within an LTR catalogue");
+        for(String name:new String[]{"manual.pdf","novel.txt"}){
+            Book stored=new Book(name,context.getFilesDir()+"/transferred-books/"+digest+"/"+name);
+            check(!defaults.allows(stored)&&defaults.visibleInLibrary(context,stored),"explicit download stays visible");
+            check(!defaults.visibleInLibrary(context,new Book(name,"/sdcard/Download/"+name)),"device scan exclusions remain active");
+        }
+        Book copy=new Book("Original.epub","/data/test/cloud-download.epub");
+        prefs.edit().putString(CloudLibrary.REMOTE,new JSONObject().put(vol2.digest,second)
+            .put(vol1.digest,first).put(digest,info).toString()).apply();
+        Map<String,Book> completed=new LinkedHashMap<>();
+        completed.put(digest,copy);
+        completed.put(vol1.digest,new Book("One.epub","/data/test/one.epub"));
+        CloudData.received(context,completed);
+        JSONObject remaining=new JSONObject(prefs.getString(CloudLibrary.REMOTE,"{}"));
+        check(remaining.length()==1&&remaining.has(vol2.digest),"partial batch retains unfinished downloads");
+        check(prefs.getStringSet(CloudLibrary.SYNCED,Collections.emptySet()).contains(CloudLibrary.stamp(copy)),
+            "downloaded copy is not enqueued for upload again");
+        LibraryShelves synced=new LibraryShelves(context);
+        check(synced.groups.get("CloudTest").contains(copy.identity)&&
+            synced.order("group:CloudTest").get(copy.identity)==2,"collection restored on download");
+        check(new ReadingStatus(context).dates(copy.identity).equals("2026-03-01/2026-03-10"),"reading dates restored");
+        synced.forget(Collections.singleton(copy.identity));
+        new ReadingStatus(context).remove(Collections.singleton(copy.identity));
+        Vocabulary.storage(context).edit().remove("en|testword").apply();
+        prefs.edit().putString(CloudSync.TYPE,CloudSync.GOOGLE).putString("account","test-account")
+            .putString("device",id).apply();
         java.util.concurrent.CountDownLatch disconnected=new java.util.concurrent.CountDownLatch(1);
         runOnMainSync(()->CloudSync.disconnect(context,ok->{if(ok)disconnected.countDown();}));
         check(disconnected.await(20,java.util.concurrent.TimeUnit.SECONDS),"disconnect cloud");
+        check(!prefs.contains("auth")&&!prefs.contains(CloudSync.TYPE)&&!prefs.contains(CloudData.WORDS)
+            &&prefs.contains("last-scope")&&id.equals(prefs.getString("device",null))
+            &&baseWords.equals(prefs.getString("base-words",null)),"disconnect forgets credentials but retains replica baseline");
+        prefs.edit().remove("base-words").apply();
+    }
+
+    private void syncQueue(Context context,android.content.SharedPreferences prefs)throws Exception{
+        android.app.job.JobScheduler scheduler=context.getSystemService(android.app.job.JobScheduler.class);
+        java.util.concurrent.FutureTask<Void> test=new java.util.concurrent.FutureTask<>(()->{
+            try{
+                CloudSyncJob.enqueue(context);
+                check(!prefs.contains(CloudSyncJob.PENDING),"disconnected app does not enqueue");
+                prefs.edit().putString(CloudSync.TYPE,CloudSync.GOOGLE).putBoolean(CloudSync.AUTO,false).apply();
+                Book fresh=new Book("Fresh.epub","/data/test/new.epub","","",5,1024);
+                List<Book> scan=Collections.singletonList(fresh);
+                prefs.edit().putBoolean(CloudLibrary.CATALOG,true).apply();
+                check(!CloudSyncJob.hasNewFiles(context,Collections.emptyList(),scan),"manual uploads stay manual");
+                CloudSyncJob.enqueue(context);
+                check(scheduler.getPendingJob(CloudSyncJob.ID)==null,"manual sync stays manual");
+                prefs.edit().putBoolean(CloudSync.AUTO,true).apply();
+                check(CloudSyncJob.hasNewFiles(context,Collections.emptyList(),scan),"new files schedule upload");
+                prefs.edit().putBoolean(CloudLibrary.SELECTIVE,true).apply();
+                check(!CloudSyncJob.hasNewFiles(context,Collections.emptyList(),scan),"empty selection never queues uploads");
+                String approvedHash="a".repeat(64),otherHash="b".repeat(64);
+                check(new CloudLibrary.Uploads(prefs).source(approvedHash,scan)==null,"no selected file or cover");
+                Book copy=new Book("Fresh.epub","/data/test/other.epub","","",5,1024);
+                prefs.edit().putStringSet(CloudLibrary.SELECTED,Collections.singleton(fresh.readerId())).apply();
+                check(CloudLibrary.legacySelection(prefs)&&!new CloudLibrary.Uploads(prefs).includes(approvedHash),"legacy path cannot authorize a different file");
+                prefs.edit().putStringSet(CloudLibrary.SELECTED,Collections.singleton(approvedHash))
+                    .putStringSet(CloudLibrary.PREFERRED,Collections.singleton(fresh.readerId())).apply();
+                CloudLibrary.Uploads selected=new CloudLibrary.Uploads(prefs);
+                check(CloudSyncJob.hasNewFiles(context,Collections.emptyList(),scan),"selected file queues upload");
+                check(selected.source(otherHash,scan)==null,"same path different bytes not selected");
+                check(selected.source(approvedHash,Collections.singletonList(copy))==copy,"renamed file keeps permission");
+                check(selected.source(approvedHash,java.util.Arrays.asList(copy,fresh))==fresh,"use selected edition metadata");
+                prefs.edit().remove(CloudLibrary.SELECTIVE).remove(CloudLibrary.SELECTED).remove(CloudLibrary.PREFERRED).apply();
+                check(CloudSyncJob.retryable(R.string.sync_wifi_wait),"retry files when Wi-Fi returns");
+                check(!CloudFiles.waitingForWifi(context,prefs),"network restriction is opt-in");
+                prefs.edit().putBoolean(CloudLibrary.WIFI,true).apply();
+                CloudFiles transport=CloudFiles.google("test","ffffffffffffffffffffffffffffffff");
+                boolean blocked=CloudFiles.waitingForWifi(context,prefs);
+                try{
+                    transport.fileNetwork(context,prefs);
+                    check(!blocked,"requires Wi-Fi before file transport");
+                }catch(CloudFiles.Problem missing){
+                    check(blocked&&missing.label==R.string.sync_wifi_wait,"explain Wi-Fi restriction");
+                }finally{prefs.edit().remove(CloudLibrary.WIFI).apply();}
+                check(!CloudSyncJob.hasNewFiles(context,scan,scan),"unchanged scan");
+                prefs.edit().putStringSet(CloudLibrary.SYNCED,Collections.singleton(CloudLibrary.stamp(fresh))).apply();
+                check(!CloudSyncJob.hasNewFiles(context,Collections.emptyList(),scan),"known cloud copy");
+                prefs.edit().remove(CloudLibrary.SYNCED).remove(CloudLibrary.CATALOG).apply();
+                check(!CloudSyncJob.hasNewFiles(context,Collections.emptyList(),scan),"files turned off");
+                CloudSync.onLibrary(context,()->false);
+                android.app.job.JobInfo job=scheduler.getPendingJob(CloudSyncJob.ID);
+                check(job!=null&&job.isPersisted()&&job.getNetworkType()==android.app.job.JobInfo.NETWORK_TYPE_ANY,
+                    "immediate Home still schedules a durable network job");
+                long first=prefs.getLong(CloudSyncJob.PENDING,0);
+                CloudSyncJob.enqueue(context);
+                long next=prefs.getLong(CloudSyncJob.PENDING,0);
+                check(next>first&&CloudSyncJob.complete(context,first,0,false),"old upload cannot clear newer edits");
+                check(CloudSyncJob.complete(context,next,R.string.sync_network,false),"network error retries");
+                check(CloudSyncJob.complete(context,next,R.string.sync_busy,true),"throttled cloud retries");
+                check(CloudSyncJob.coolingDown(prefs),"automatic foreground attempts respect throttling");
+                check(!CloudSyncJob.retryable(R.string.sync_conflict)&&!CloudSyncJob.retryable(R.string.sync_google_denied),
+                    "conflicts and sign-in wait for user");
+                check(prefs.contains(CloudSyncJob.PENDING)&&scheduler.getPendingJob(CloudSyncJob.ID)!=null,"pending edits persist");
+                check(!CloudSyncJob.complete(context,next,0,false)&&!prefs.contains(CloudSyncJob.PENDING)&&
+                    scheduler.getPendingJob(CloudSyncJob.ID)==null,"successful foreground exchange cancels retry");
+                check(!CloudSyncJob.coolingDown(prefs),"success resets throttle window");
+            }finally{
+                CloudSyncJob.clear(context);
+                prefs.edit().remove(CloudSync.TYPE).remove(CloudSync.AUTO).remove(CloudLibrary.CATALOG).remove(CloudLibrary.SYNCED).apply();
+            }
+            return null;
+        });
+        runOnMainSync(test);
+        test.get();
     }
 
     private static void noteTags()throws Exception{
@@ -101,6 +413,15 @@ public final class ShelfTransferTest extends Instrumentation {
         check(LibraryNotes.plainText(notes,"Test").contains("#Мир книги  #Ёж"),"plain text tags");
         check(LibraryNotes.markdown(notes,"Test").contains("\\#Мир книги  \\#Ёж"),"escaped Markdown tags");
         check(item.quote.equals("Цитата #оригинал"),"never rewrite the source quote");
+        String prefix="bookmarks:position:00000000-0000-0000-0000-00000000000";
+        JSONObject records=new JSONObject().put(prefix+"2",new org.json.JSONArray().put(note))
+            .put(prefix+"1",new org.json.JSONArray().put(note).put(note));
+        List<LibraryNotes.Entry> same=LibraryNotes.read(records,Collections.emptyMap(),"Книга");
+        check(same.size()==3&&same.get(0).bookLabel().equals(same.get(1).bookLabel())&&
+            !same.get(1).bookLabel().equals(same.get(2).bookLabel()),"distinct labels by edition");
+        check(LibraryNotes.plainText(same,"Test").contains(same.get(2).bookLabel()),"edition label in export");
+        records.remove(prefix+"1");
+        check("Книга".equals(LibraryNotes.read(records,Collections.emptyMap(),"Книга").get(0).bookLabel()),"single label");
     }
     private static void launchThemes(Context context)throws Exception{
         if(android.os.Build.VERSION.SDK_INT<31)return;
@@ -348,7 +669,11 @@ public final class ShelfTransferTest extends Instrumentation {
     private static void searchAndComics(Context context) throws Exception {
         CatalogSearch.Source fantasy=new CatalogSearch.Source("Fantasy Worlds",CatalogSearch.Source.FANTASY+"/",false);
         CatalogSearch.Source cool=new CatalogSearch.Source("CoolLib",CatalogSearch.Source.COOLLIB,false);
-        check(fantasy.builtin()&&cool.builtin(),"catalog defaults");
+        check(!fantasy.builtin()&&!cool.builtin(),"optional catalogs must be user-added");
+        Opds.Page matches=Opds.parse(new URL(Opds.GUTENBERG),("<feed xmlns=\"http://www.w3.org/2005/Atom\"><entry><title>Pride and Prejudice</title>"
+                +"<content type=\"text\">Jane Austen</content><link type=\"application/atom+xml;profile=opds-catalog\" rel=\"subsection\" href=\"/ebooks/1342.opds\"/></entry></feed>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        CoverSearch.addGutenbergCovers(matches);
+        check(matches.covers.size()==1&&matches.covers.get(0).cover.toString().equals("https://www.gutenberg.org/cache/epub/1342/pg1342.cover.medium.jpg"),"Gutenberg cover");
         check(Opds.query(cool.directTemplate(),"A & Б").toString().equals(
                 "https://coollib.net/opds/search?searchType=books&searchTerm=A%20%26%20%D0%91"),"skip search folders");
         check(Opds.query(fantasy.directTemplate(),"A & Б").toString().equals(
@@ -570,6 +895,61 @@ public final class ShelfTransferTest extends Instrumentation {
         }
         check(open.getComponent().getClassName().equals(LibraryHomeActivity.class.getName()),"shared library entry");
     }
+    private static void verifiedRemoval(Context app)throws Exception{
+        File file=File.createTempFile("verified-", ".fb2", app.getFilesDir());
+        android.content.SharedPreferences prefs=app.getSharedPreferences("test-verified-removal",0);
+        try{
+            byte[] original="test book one".getBytes(UTF_8);
+            Files.write(file.toPath(),original);
+            Book book=new Book(file.getName(),file.getAbsolutePath(),"","",file.lastModified(),file.length());
+            String digest=BookContent.hash(app,book,"");
+            String stamp=BookContent.fileStamp(book.location);
+            check(stamp!=null&&stamp.equals(BookContent.fileStamp(book.location)),"stable file attributes");
+            // The test device may exclude FB2. Exercise both cases without changing its library.
+            prefs.edit().clear().commit();
+            Context isolated=new android.content.ContextWrapper(app){
+                @Override public android.content.SharedPreferences getSharedPreferences(String name,int mode){
+                    return prefs;
+                }
+            };
+            CatalogState catalog=new CatalogState(isolated,prefs,"test",new org.json.JSONArray(),Collections.emptyMap());
+            java.lang.reflect.Method erase=CatalogState.class.getDeclaredMethod("eraseVerified",Book.class,String.class);
+            erase.setAccessible(true);
+            new CatalogRules("fb2","").save(isolated);
+            erase.invoke(catalog,book,digest);
+            check(file.exists(),"preserve original when its format is excluded");
+            new CatalogRules("","").save(isolated);
+            Files.write(file.toPath(),"test book two".getBytes(UTF_8));
+            erase.invoke(catalog,book,digest);
+            check(file.exists(),"preserve replacement with same size");
+            Files.write(file.toPath(),original);
+            erase.invoke(catalog,book,digest);
+            check(!file.exists()&&BookContent.fileStamp(book.location)==null,"verified original removed");
+        }finally{
+            Files.deleteIfExists(file.toPath());
+            prefs.edit().clear().commit();
+        }
+    }
+
+    private static void downloadAliases(){
+        Book opened=new Book("Story.fb2","content://com.android.providers.downloads.documents/document/msf%3A123").withOpenedAt(99);
+        Book scanned=new Book("Story.fb2","/sdcard/Download/Story.fb2","Story","Author",45,10,"same","",0);
+        Book other=new Book("Story.fb2","/sdcard/Documents/Story.fb2","Story","Author",45,10,"same","",0);
+        List<Book> catalog=Arrays.asList(scanned,other);
+        Map<String,String> paths=Collections.singletonMap(opened.identity,scanned.identity);
+        Map<String,Book> merged=BookIndex.combined(catalog,Arrays.asList(opened,scanned),paths);
+        check(merged.size()==2&&merged.containsKey(other.identity),"distinct files with identical bytes survive");
+        Book first=merged.values().iterator().next();
+        check(first.readerId().equals(opened.readerId())&&first.openedAt==99,"keep picker identity and reading state");
+        check(first.fingerprint.equals("same")&&first.author.equals("Author"),"attach metadata from scan");
+        merged=BookIndex.combined(catalog,Arrays.asList(scanned,opened),paths);
+        check(merged.size()==2&&merged.containsKey(scanned.identity),"prefer path when opened most recently");
+        merged=BookIndex.combined(catalog,Collections.singletonList(opened),Collections.emptyMap());
+        check(merged.size()==3,"never infer alias from name, size or content");
+        check(BookIndex.combined(Collections.emptyList(),Collections.singletonList(opened),paths)
+            .containsKey(opened.identity),"standalone picker file remains available");
+    }
+
     private static void catalogHashes(Context context) throws Exception{
         List<CardCatalog.Entry> album=CardCatalog.entries(context);
         check(album.size()==102,"twelve downloadable albums");
@@ -589,7 +969,7 @@ public final class ShelfTransferTest extends Instrumentation {
         for(CardCatalog.Entry item:album){
             check(item.source.hash.matches("[a-f0-9]{64}"),"pinned background digest");
             check(item.source.width==1080&&item.source.height==1350,"full-size background");
-            check(item.primary.startsWith("https://tapex.xelopat.ru/quote-backgrounds/"+item.album.id+"/"),"album URL");
+            check(item.primary.startsWith("https://tapex-reader.ru/quote-backgrounds/"+item.album.id+"/"),"album URL");
             check(item.mirror.startsWith("https://i.postimg.cc/"),"background mirror");
         }
         CardCatalog.Source background=album.get(0).source;
@@ -667,19 +1047,21 @@ public final class ShelfTransferTest extends Instrumentation {
             for(int i=0;i<2;i++)files.add(CardPhoto.save(context,data.toByteArray()));
             QuoteCard card=new QuoteCard(context,"A test quote","Source");
             check(card.designId().equals("window"),"legacy background");
-            card.chooseGroup(CardDesign.PHOTOS);
+            CardDesign photo=card.preferred(CardDesign.PHOTOS);
+            check(photo!=null&&card.designId().equals("window"),"browsing another album preserves selection");
+            card.select(photo);
             check(card.group()==CardDesign.PHOTOS,"pick photos");
-            card.chooseGroup(CardDesign.BUILTIN);
+            card.select(card.preferred(CardDesign.BUILTIN));
             check(card.designId().equals("window"),"restore previous built-in");
             card.changeDesign(1);
             check(card.designId().equals("fox"),"wrap forward within built-ins");
             card.changeDesign(-1);
             check(card.designId().equals("window"),"wrap backward within built-ins");
             card.refreshPhotos(files.get(1).getName());
-            card.chooseGroup(CardDesign.BUILTIN);
+            card.select(card.preferred(CardDesign.BUILTIN));
             QuoteCard reopened=new QuoteCard(context,"Another quote","Source");
             check(reopened.designId().equals("window"),"reopen last group and background");
-            reopened.chooseGroup(CardDesign.PHOTOS);
+            reopened.select(reopened.preferred(CardDesign.PHOTOS));
             check(reopened.designId().equals(files.get(1).getName()),"remember individual photo");
             check(files.get(1).delete(),"remove active photo");
             reopened.reloadDesigns();
@@ -758,10 +1140,14 @@ public final class ShelfTransferTest extends Instrumentation {
         check(actions.pinned.size()==3&&actions.pinned.get(0).id.equals(TextActions.COPY)&&
             actions.pinned.get(1).id.equals(TextActions.BOOKMARK)&&actions.pinned.get(2).id.equals(TextActions.TRANSLATE),
             "compact selection defaults");
-        check(actions.overflowItems().get(0).id.equals(TextActions.WEB),"web search first in More");
-        actions.move(actions.overflowItems().get(0),TextActions.Place.PANEL,0,()->{});
+        check(actions.overflowItems().get(0).id.equals(TextActions.NOTE)
+            &&actions.overflowItems().get(1).id.equals(TextActions.WEB),"note and web search lead More");
+        actions.move(actions.overflowItems().get(1),TextActions.Place.PANEL,0,()->{});
         actions=new TextActions(host);
         check(actions.pinned.size()==4&&actions.pinned.get(0).id.equals(TextActions.WEB),"manual layout survives");
+        actions.move(actions.overflowItems().get(0),TextActions.Place.HIDDEN,0,()->{});
+        actions=new TextActions(host);
+        check(actions.hiddenItems().get(0).id.equals(TextActions.NOTE),"hidden note stays hidden");
         Vocabulary words=new Vocabulary(prefs);
         prefs.edit().clear().commit();
         Vocabulary.Word first=words.draft("тропа","ru","Лесная тропа","Рассказ");
@@ -790,9 +1176,13 @@ public final class ShelfTransferTest extends Instrumentation {
         check(WordDefinitions.term(" Ёлка ").equals("ёлка")&&WordDefinitions.term("ключ от двери").isEmpty()
             &&WordDefinitions.term("ключ|дверь").isEmpty()&&WordDefinitions.term("keyboard").isEmpty(),"single Russian term");
         check(WordDefinitions.variants("диковину").contains("диковина"),"accusative candidate");
-        check(WordDefinitions.translationPair("sea breeze","ru").equals("en|ru")
-            &&WordDefinitions.translationPair("морской бриз","en").equals("ru|en")
-            &&WordDefinitions.translationPair("Leuchtturm","de").equals("de|ru"),"translate the edited heading");
+        check(WordDefinitions.translationPair("книга","es","en","fr").equals("ru|en")
+            &&WordDefinitions.translationPair("Haus","de","fr","en").equals("de|fr")
+            &&WordDefinitions.translationPair("word","en","en","de").equals("en|de")
+            &&WordDefinitions.translationPair("livre","fr","fr","en").equals("fr|en"),"translation follows language preference");
+        check(WordDefinitions.translationPair("sea breeze","ru","ru","en").equals("en|ru")
+            &&WordDefinitions.translationPair("морской бриз","en","ru","en").equals("ru|en")
+            &&WordDefinitions.translationPair("Leuchtturm","de","ru","en").equals("de|ru"),"translate the edited heading");
         WordDefinitions result=new WordDefinitions("ключ","предмет для замка",false);
         String merged=Vocabulary.withResult("Моя запись",result.definition);
         check(merged.equals("Моя запись\nпредмет для замка")&&Vocabulary.withResult(merged,result.definition).equals(merged),

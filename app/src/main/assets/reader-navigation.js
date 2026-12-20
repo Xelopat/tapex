@@ -158,11 +158,12 @@ export function chapterTimeline(numbers,chapterPages,heights=null,screenHeight=0
     for(const [index,count] of numbers.counts.entries()){
         if(!count)continue
         const words=numbers.words?.[index]
-        const span=heights?.[index]>0&&screenHeight>0?heights[index]/screenHeight:count
+        const span=numbers.flow?heights[index]:
+            heights?.[index]>0&&screenHeight>0?heights[index]/screenHeight:count
         const localPages=chapterPages.get(index)
         if(localPages)for(const local of [...new Set(localPages)].sort((a,b)=>a-b)){
-            if(!Number.isFinite(local)||local<0||local>=count)continue
-            starts.push({page:page+local,word:word!=null&&words!=null?
+            if(!Number.isFinite(local)||local<0||local>=(numbers.flow?span:count))continue
+            starts.push({page:numbers.flow?numbers.flow.pageAt(index,local):page+local,word:word!=null&&words!=null?
                 word+Math.round(words*Math.min(1,local/span)):null})
         }
         page+=count

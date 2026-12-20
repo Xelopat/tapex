@@ -27,7 +27,8 @@ import java.util.function.Consumer;
 final class LibraryCoverTile extends LinearLayout {
     private final Surface host;
     private final FrameLayout jacket;
-    private final ImageView cover,selection,disclosure,star;
+    private final WidthCropCover cover;
+    private final ImageView selection,disclosure,star,copyBadge;
     private final ImageButton actions;
     private final TextView byline;
     private final CoverLabel coverTitle,coverAuthor;
@@ -37,7 +38,15 @@ final class LibraryCoverTile extends LinearLayout {
     private int clothColor;
     private static final int[] CLOTH={0xff258574,0xffad5c48,0xff87649e,0xffbf892f,0xff4076a0};
     private final QueueTitle heading;
+    private boolean secondaryHeading;
     final BookBadges badges;
+
+    // Pin metadata to the same leading edge in the RU/EN catalogue while
+    // retaining RTL shaping and numeric order within Arabic and Hebrew fields.
+    static String shelfText(String value){
+        if(value==null||!android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(value,0,value.length()))return value;
+        return android.text.BidiFormatter.getInstance(false).unicodeWrap(value);
+    }
 
     static final class QueueTitle extends LinearLayout {
         private final TextView title,number;
@@ -68,7 +77,7 @@ final class LibraryCoverTile extends LinearLayout {
             addView(number,params);
         }
         void bind(String name,Integer rank){
-            title.setText(name);
+            title.setText(shelfText(name));
             number.setVisibility(rank==null?GONE:VISIBLE);
             if(rank!=null){
                 number.setText(String.valueOf(rank));
@@ -79,7 +88,7 @@ final class LibraryCoverTile extends LinearLayout {
     private final ProgressBar progress;
     private final GradientDrawable backdrop=new GradientDrawable();
     private CoverStack collectionCovers;
-    private boolean selected,collection;
+    private boolean selected,collection,plainCloud;
 
     LibraryCoverTile(Surface host){
         super(host);
@@ -93,6 +102,8 @@ final class LibraryCoverTile extends LinearLayout {
         jacket=new FrameLayout(host){
             @Override protected void onMeasure(int widthSpec,int heightSpec){
                 int width=MeasureSpec.getSize(widthSpec);
+                int bottom=host.dp(badges.hasBadge()?33:13);
+                if(placeholder.getPaddingBottom()!=bottom)placeholder.setPadding(host.dp(9),host.dp(33),host.dp(9),bottom);
                 super.onMeasure(widthSpec,MeasureSpec.makeMeasureSpec(Math.round(width*1.46f),MeasureSpec.EXACTLY));
             }
         };
@@ -119,6 +130,7 @@ final class LibraryCoverTile extends LinearLayout {
         jacket.addView(placeholder,new FrameLayout.LayoutParams(-1,-1));
         cover=new WidthCropCover(host);
         jacket.addView(cover,new FrameLayout.LayoutParams(-1,-1));
+        copyBadge=addCopyBadge(host,jacket,true);
         badges=new BookBadges(host,true);
         FrameLayout.LayoutParams badgeParams=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.START);
         badgeParams.setMarginStart(host.dp(5));
@@ -169,6 +181,11 @@ final class LibraryCoverTile extends LinearLayout {
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setGravity(Gravity.TOP|Gravity.START);
         heading=new QueueTitle(host,title);
+        host.bindAppearance(title,a->{
+            title.setTextColor(secondaryHeading?a.muted:a.ink);
+            title.setTypeface(a.typeface,secondaryHeading?Typeface.NORMAL:Typeface.BOLD);
+            title.setTextSize(secondaryHeading?12:14);
+        });
         LayoutParams params=new LayoutParams(-2,-2);
         params.topMargin=host.dp(6);
         addView(heading,params);
@@ -209,29 +226,51 @@ final class LibraryCoverTile extends LinearLayout {
         backdrop.setStroke(selected&&!collection?host.dp(2):0,appearance.accent);
         selection.setBackground(cornerControl(selected?appearance.accent:0xb7232926));
         selection.setImageTintList(ColorStateList.valueOf(selected?appearance.paper:Color.WHITE));
+        if(!collection&&star.getVisibility()==VISIBLE){
+            if(plainCloud)star.setImageTintList(ColorStateList.valueOf(appearance.accent));
+            else paintCloudBadge(appearance);
+        }
     }
 
-    void bind(Book book,Integer rank,String description,int percent,boolean selecting,boolean checked,CoverLoader covers,CatalogRules rules,
+    void bind(Book book,Integer rank,String description,int percent,boolean selecting,boolean checked,boolean synced,CoverLoader covers,CatalogRules rules,
               Runnable activate,Runnable select,Consumer<View> menu){
         collection=false;
-        star.setVisibility(GONE);
+        boolean remote=book instanceof CloudLibrary.Remote;
+        plainCloud=remote&&((CloudLibrary.Remote)book).preview.isEmpty();
+        star.setVisibility(remote?VISIBLE:GONE);
+        if(remote){
+            star.setBackground(null);
+            star.setImageResource(((CloudLibrary.Remote)book).downloadable?R.drawable.library_cloud:R.drawable.library_file);
+        }
         placeholder.setVisibility(VISIBLE);
         disclosure.setVisibility(GONE);
         if(collectionCovers!=null)collectionCovers.setVisibility(GONE);
         String name=book.displayTitle();
         String progressLabel=percent==100?host.getString(R.string.finished):percent<0?"":percent+"%";
-        heading.bind(name,rank);
+        cover.onCover=loaded->{
+            boolean generated=!loaded&&!remote;
+            String detail=description.equals(book.author)||description.isEmpty()?book.type():description;
+            secondaryHeading=generated&&detail.equals(book.type());
+            host.repaint(heading.title);
+            if(generated&&percent>0)detail+=", "+progressLabel;
+            heading.bind(generated?detail:name,rank);
+            byline.setVisibility(generated?GONE:VISIBLE);
+            byline.setText(generated?"":shelfText(description));
+        };
+        if(plainCloud)cover.onCover.accept(false);
         String spokenName=rank==null?name:name+", "+host.getString(R.string.queue_number,rank);
         byline.setMaxLines(2);
-        byline.setText(description);
+        copyBadge.setVisibility(synced?VISIBLE:GONE);
         clothColor=CLOTH[Math.floorMod((book.series.isEmpty()?name:book.seriesKey()).hashCode(),CLOTH.length)];
+        imprint.setVisibility(name.length()>24?GONE:VISIBLE);
         coverTitle.bind(name);
         coverAuthor.bind(book.author.isEmpty()?book.type():book.author);
         progress.setProgress(Math.max(0,percent));
         progress.setVisibility(percent>0?VISIBLE:GONE);
         selected=selecting&&checked;
         setActivated(selected);
-        setContentDescription(progressLabel.isEmpty()?spokenName+", "+description:spokenName+", "+description+", "+progressLabel);
+        String spoken=spokenName+", "+description+(progressLabel.isEmpty()?"":", "+progressLabel);
+        setContentDescription(synced?spoken+", "+host.getString(R.string.sync_copy):spoken);
         if(Build.VERSION.SDK_INT>=30)setStateDescription(selecting?host.getString(checked?R.string.book_selected:R.string.book_not_selected):null);
         actions.setVisibility(menu==null?GONE:VISIBLE);
         if(menu!=null){
@@ -245,23 +284,84 @@ final class LibraryCoverTile extends LinearLayout {
         setOnClickListener(view->activate.run());
         setOnLongClickListener(view->{select.run();return true;});
         paint(host.appearance);
+        if(plainCloud){
+            cover.setTag(null);
+            cover.setImageDrawable(null);
+            cover.setVisibility(GONE);
+            return;
+        }
         covers.bind(cover,book,rules);
+    }
+
+    private void paintCloudBadge(ReadingAppearance a){
+        GradientDrawable label=new GradientDrawable();
+        label.setCornerRadius(host.dp(6));
+        label.setColor(a.paper);
+        star.setBackground(new InsetDrawable(label,host.dp(9)));
+        star.setImageTintList(ColorStateList.valueOf(a.accent));
+    }
+
+    // A non-interactive status mark, kept separate from the download action.
+    static ImageView addCopyBadge(Surface host,FrameLayout parent,boolean grid){
+        ImageView mark=new ImageView(host);
+        mark.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        mark.setImageResource(R.drawable.library_cloud_copy);
+        mark.setImageTintList(ColorStateList.valueOf(0xeaffffff));
+        GradientDrawable plate=new GradientDrawable();
+        plate.setCornerRadius(host.dp(5));
+        plate.setColor(0x92202529);
+        mark.setBackground(plate);
+        int padding=host.dp(2),size=host.dp(grid?21:18);
+        mark.setPadding(padding,padding,padding,padding);
+        FrameLayout.LayoutParams params=new FrameLayout.LayoutParams(size,size,
+            grid?Gravity.TOP|Gravity.START:Gravity.BOTTOM|Gravity.END);
+        if(grid){params.topMargin=host.dp(7);params.setMarginStart(host.dp(7));}
+        mark.setVisibility(GONE);
+        parent.addView(mark,params);
+        return mark;
+    }
+    static CharSequence withCopy(Surface host,String label){
+        return cloudIcon(host,label,R.drawable.library_cloud_copy,host.appearance.muted,15);
+    }
+    static CharSequence withCloudCount(Surface host,String label,int missing){
+        if(missing==0)return label;
+        return cloudIcon(host,label,R.drawable.library_cloud,host.appearance.accent,16)
+            .append("\u00a0").append(Integer.toString(missing));
+    }
+    private static android.text.SpannableStringBuilder cloudIcon(Surface host,String label,int drawable,int color,int size){
+        Drawable icon=host.getDrawable(drawable).mutate();
+        icon.setTint(color);
+        icon.setBounds(0,0,host.dp(size),host.dp(size));
+        android.text.SpannableStringBuilder out=new android.text.SpannableStringBuilder(label).append("   ");
+        out.append("\uFFFC",new android.text.style.ImageSpan(icon,Build.VERSION.SDK_INT>=29?
+            android.text.style.DynamicDrawableSpan.ALIGN_CENTER:android.text.style.DynamicDrawableSpan.ALIGN_BOTTOM),
+            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return out;
     }
 
     void bindCollection(String name,boolean group,String specialKey,List<Book> books,boolean selecting,int selectedCount,CoverLoader covers,CatalogRules rules,
                         Runnable open,Runnable longOpen){
         collection=true;
+        copyBadge.setVisibility(GONE);
         badges.reset();
         boolean special=specialKey!=null;
-        selected=selecting&&selectedCount==books.size();
+        int local=0;
+        for(Book b:books)if(!(b instanceof CloudLibrary.Remote))local++;
+        selected=selecting&&selectedCount>0&&selectedCount==local;
         setActivated(selected);
+        cover.onCover=null;
+        secondaryHeading=false;
+        host.repaint(heading.title);
+        byline.setVisibility(VISIBLE);
         heading.bind(name,null);
         String kind=host.getString(group?R.string.group:R.string.series);
         String count=host.getString(group?R.string.books_count:R.string.volumes_count,books.size());
         String summary=selectedCount>0?host.getString(R.string.collection_selected_count,count,selectedCount):count;
-        byline.setMaxLines(getResources().getConfiguration().fontScale>=1.4f?2:1);
-        byline.setText(selectedCount>0&&!selected?selectedCount+"/"+books.size():
-            special?count:host.getString(R.string.library_cover_collection,kind,books.size()));
+        int missing=books.size()-local;
+        byline.setMaxLines(missing>0||getResources().getConfiguration().fontScale>=1.4f?2:1);
+        byline.setText(selectedCount>0&&!selected?selectedCount+"/"+local:
+            special?count:withCloudCount(host,host.getString(R.string.library_cover_collection,kind,books.size()),missing));
+        if(missing>0)summary+=", "+host.getString(R.string.cloud_volumes,missing);
         setContentDescription(name+", "+(special?"":kind+", ")+summary);
         if(Build.VERSION.SDK_INT>=30)setStateDescription(selecting?host.getString(selected?R.string.book_selected:R.string.book_not_selected):null);
         placeholder.setVisibility(GONE);
@@ -269,7 +369,7 @@ final class LibraryCoverTile extends LinearLayout {
         cover.setImageDrawable(null);
         cover.setVisibility(GONE);
         progress.setVisibility(GONE);
-        selection.setVisibility(selecting?VISIBLE:GONE);
+        selection.setVisibility(selecting&&local>0?VISIBLE:GONE);
         selection.setImageResource(selected?R.drawable.library_checked:R.drawable.library_unchecked);
         actions.setVisibility(GONE);
         actions.setOnClickListener(null);
@@ -277,10 +377,18 @@ final class LibraryCoverTile extends LinearLayout {
             collectionCovers=new CoverStack(host);
             jacket.addView(collectionCovers,new FrameLayout.LayoutParams(-1,-1));
         }
-        collectionCovers.setVisibility(VISIBLE);
-        collectionCovers.bind(books,covers,rules);
+        collectionCovers.setVisibility(books.isEmpty()?GONE:VISIBLE);
+        if(!books.isEmpty())collectionCovers.bind(books,covers,rules);
+        else{
+            clothColor=CLOTH[Math.floorMod(name.hashCode(),CLOTH.length)];
+            imprint.setVisibility(name.length()>24?GONE:VISIBLE);
+            placeholder.setVisibility(VISIBLE);
+            coverTitle.bind(name);
+            coverAuthor.bind(count);
+        }
         disclosure.setVisibility(selecting?GONE:VISIBLE);
         boolean smart=SmartShelves.isSmart(specialKey);
+        star.setBackground(cornerControl(0xe2232926));
         star.setImageResource(smart?R.drawable.library_search:R.drawable.library_star);
         star.setImageTintList(smart?android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE):null);
         star.setVisibility(smart||LibraryShelves.FAVORITES.equals(specialKey)?VISIBLE:GONE);
@@ -310,6 +418,7 @@ final class LibraryCoverTile extends LinearLayout {
     }
 
     private static final class WidthCropCover extends ImageView {
+        java.util.function.Consumer<Boolean> onCover;
         WidthCropCover(Surface host){
             super(host);
             setScaleType(ScaleType.MATRIX);
@@ -319,6 +428,7 @@ final class LibraryCoverTile extends LinearLayout {
 
         @Override public void setImageBitmap(Bitmap bitmap){
             super.setImageBitmap(bitmap);
+            if(onCover!=null)onCover.accept(bitmap!=null);
             fitCoverWidth();
         }
 

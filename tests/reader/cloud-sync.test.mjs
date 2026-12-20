@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {linkReadingContent,readingBackupRevision} from '../../app/src/main/assets/reading-backup.js'
-import {sync,firstOpen} from '../../app/src/main/assets/cloud-sync.js'
+import {sync,firstOpen,saveNoteRemoval} from '../../app/src/main/assets/cloud-sync.js'
 
 class Storage extends Map {
     get length(){return this.size}
@@ -48,7 +48,7 @@ test('concurrent notes and a backwards position survive, tombstones do not resur
     const both=sync(s,a,[A2,B2],'5').upload
     assert.equal(read(s,marks).length,2)
     assert.equal(read(s).index,10)
-    write(s,[note(2)],marks)
+    saveNoteRemoval(s,marks,[note(2)],note(1))
     const A3=sync(s,a,[both,B2],'6').upload
     const B3=sync(t,b,[A3,B2],'7').upload
     assert.deepEqual(read(t,marks),[note(2)])
@@ -59,7 +59,7 @@ test('edit against deletion and simultaneous progress remain untouched until ind
     const s=store(),t=store()
     write(s,place(10));write(s,[note(1)],marks)
     const A=sync(s,a,[],'1').upload,B=sync(t,b,[A],'2').upload
-    write(s,place(22));write(s,[],marks)
+    write(s,place(22));saveNoteRemoval(s,marks,[],note(1))
     write(t,place(33));write(t,[{...note(1),tags:['new']}],marks)
     const A2=sync(s,a,[A,B],'3').upload
     const saved=[...t]
@@ -114,4 +114,86 @@ test('failed upload retries unchanged data even with an empty server',()=>{
     write(s,place(11))
     const A=sync(s,a,[],'1').upload
     assert.deepEqual(sync(s,a,[],'2').upload,A)
+})
+
+const optional=(s,id,kind,local,docs=[],base=null,linked={},answers='')=>
+    sync(s,id,[],'optional',answers,{[kind]:{local,docs,base,linked}})
+
+test('daily and per-book counters survive two devices, a retry and days of offline reading',()=>{
+    const s=store(),t=store(other), day='reading-day:2026-12-01'
+    const x='a'.repeat(24),y='b'.repeat(24)
+    write(s,{[x]:[200,130,1]},day); write(t,{[y]:[300,170,1]},day)
+    write(s,200,'elapsed:'+path);write(t,300,'elapsed:'+other)
+    const A=optional(s,a,'stats',{[digest]:'2026-12-01/'}).sections.stats.doc
+    const B=optional(t,b,'stats',{[digest]:'?/2026-12-02'},[A]).sections.stats.doc
+    assert.deepEqual(read(t,day),{[x]:[200,130,1],[y]:[300,170,1]})
+    assert.equal(B.dates[digest],'2026-12-01/2026-12-02')
+    assert.equal(read(t,'elapsed:'+other),500)
+    write(s,301,'elapsed:'+path)
+    const A2=optional(s,a,'stats',{},[A,B],A).sections.stats.doc
+    assert.equal(read(s,'elapsed:'+path),601)
+    assert.equal(optional(s,a,'stats',{},[A2,B],A2).sections.stats.upload,false)
+    const B2=optional(t,b,'stats',{},[B,A2],B).sections.stats.doc
+    assert.equal(read(t,'elapsed:'+other),601)
+    assert.equal(optional(t,b,'stats',{},[B2,A2],B2).sections.stats.upload,false)
+    assert.deepEqual(sync(t,b,[],'3').sections,{})
+    const bad=structuredClone(A)
+    bad.days[day][x][0]=-42
+    assert.throws(()=>optional(t,b,'stats',{},[bad]))
+    assert.equal(read(t,'elapsed:'+other),601)
+})
+
+test('synced history waits for the first local open',()=>{
+    const s=store(),t=new Storage()
+    write(s,place(25))
+    write(s,500,'elapsed:'+path)
+    const result=optional(s,a,'stats',{})
+    sync(t,b,[result.upload],'x','',{stats:{docs:[result.sections.stats.doc],local:{}}})
+    linkReadingContent(t,other,digest)
+    firstOpen(t,other,digest)
+    assert.equal(read(t,'elapsed:'+other),500)
+    assert.equal(read(t,other).progress,25)
+})
+
+test('a remote-only book is not a shelf removal, intentionally removing a downloaded member propagates',()=>{
+    const s=store(),t=store(other),key=digest+':group:Мои книги'
+    const local={[key]:{rank:3},[digest+':favorites']:{rank:1}}
+    const A=optional(s,a,'shelves',local).sections.shelves.doc
+    const B=optional(t,b,'shelves',{},[A]).sections.shelves.doc
+    assert.deepEqual(B.items[key].value,{rank:3})
+    assert.equal(optional(t,b,'shelves',{},[A,B],B).sections.shelves.upload,false)
+    const B2=optional(t,b,'shelves',{[digest+':favorites']:{rank:1}},[A,B],B,{[digest]:true}).sections.shelves.doc
+    const A2=optional(s,a,'shelves',local,[B2],A,{[digest]:true}).sections.shelves.doc
+    assert.equal(A2.items[key].value,null)
+    assert.equal(A2.items[digest+':favorites'].value.rank,1)
+})
+
+test('independent dictionary cards merge, conflicts require a choice and removal survives stale devices',()=>{
+    const s=store(),t=store(other),key='ru|еж'
+    const local={[key]:{word:'Еж',meaning:'A'}}
+    const A=optional(s,a,'words',local).sections.words.doc
+    const B=optional(t,b,'words',{'en|fox':{word:'fox'}},[A]).sections.words.doc
+    assert.equal(Object.keys(B.items).length,2)
+    const edit={[key]:{word:'Еж',meaning:'B'}}
+    const A2=optional(s,a,'words',edit,[A,B],A).sections.words.doc
+    const result=optional(t,b,'words',{'en|fox':{word:'fox'}},[A2,B],B)
+    const conflict=result.conflicts[0]
+    assert.equal(conflict.kind,'words')
+    const accepted=JSON.stringify({[conflict.token]:conflict.local})
+    const B2=optional(t,b,'words',{'en|fox':{word:'fox'}},[A2,B],B,{},accepted).sections.words.doc
+    assert.equal(B2.items[key].value,null)
+    assert.equal(optional(s,a,'words',edit,[A,B2],A2).sections.words.doc.items[key].value,null)
+})
+
+test('reconnecting the same journal does not count the cached book time twice',()=>{
+    const s=store(),source='3'.repeat(24)
+    s.setItem('reading-journal-source',source)
+    write(s,{[source]:[9000,0,0]},'reading-day:2026-12-01')
+    write(s,9000,'elapsed:'+path)
+    const A=optional(s,a,'stats',{}).sections.stats.doc
+    sync(s,'',[],'off')
+    write(s,12000,'elapsed:'+path)
+    const C=optional(s,c,'stats',{},[A]).sections.stats.doc
+    assert.deepEqual(C.elapsed[digest],{[a]:9000,[c]:3000})
+    assert.equal(read(s,'elapsed:'+path),12000)
 })

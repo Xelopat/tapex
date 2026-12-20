@@ -32,7 +32,7 @@ final class ReadingAppearance {
     static final String PALETTE="reading-palette.json";
     private static final java.util.regex.Pattern SOLID=java.util.regex.Pattern.compile("color-(?:day|night)-([a-f0-9]{6})");
     private static JSONObject palette;
-    final String theme, face;
+    final String theme;
     final boolean dark;
     final int paper, ink, muted, accent, line, control, pressed, danger;
     final Typeface typeface;
@@ -40,8 +40,8 @@ final class ReadingAppearance {
     private final boolean custom;
     private final int tint;
 
-    private ReadingAppearance(Context context,String theme,String face,boolean dark,int paper,int ink,Bitmap image,boolean custom,int tint){
-        this.theme=theme;this.face=face;this.dark=dark;this.paper=paper;this.ink=ink;
+    private ReadingAppearance(String theme,boolean dark,int paper,int ink,Bitmap image,boolean custom,int tint){
+        this.theme=theme;this.dark=dark;this.paper=paper;this.ink=ink;
         this.image=image;this.custom=custom;this.tint=tint;
         muted=mix(paper,ink,.77f);
         accent=dark?0xffa3cfdf:0xff24566d;
@@ -49,18 +49,17 @@ final class ReadingAppearance {
         control=mix(paper,ink,.08f);
         pressed=mix(paper,accent,.22f);
         danger=dark?0xffffc0b6:0xff982f31;
-        typeface=font(context,face);
+        typeface=Typeface.DEFAULT;
     }
 
     static ReadingAppearance read(Context context,JSONObject options,ReadingAppearance previous){
-        String theme=options.optString("theme","paper"),face=options.optString("face","sans");
-        if(previous!=null&&theme.equals(previous.theme)&&face.equals(previous.face)&&
-            !(previous.typeface==Typeface.DEFAULT&&ReadingFonts.isCatalogId(face)))return previous;
+        String theme=options.optString("theme","paper");
+        if(previous!=null&&theme.equals(previous.theme))return previous;
         java.util.regex.Matcher solid=SOLID.matcher(theme);
         if(solid.matches()){
             int paper=Color.parseColor("#"+solid.group(1));
             boolean dark=Color.luminance(paper)<.179;
-            return new ReadingAppearance(context,theme,face,dark,paper,dark?Color.WHITE:Color.BLACK,null,false,Color.TRANSPARENT);
+            return new ReadingAppearance(theme,dark,paper,dark?Color.WHITE:Color.BLACK,null,false,Color.TRANSPARENT);
         }
         JSONObject data=palette(context);
         boolean custom=theme.matches("custom-(?:dark-)?[a-f0-9]{32}");
@@ -84,7 +83,7 @@ final class ReadingAppearance {
         }else if(preset!=null&&preset.length()>3){
             image=loadTexture(context,preset.optString(3));
         }
-        return new ReadingAppearance(context,theme,face,dark,paper,ink,image,custom,tint);
+        return new ReadingAppearance(theme,dark,paper,ink,image,custom,tint);
     }
 
     static Bitmap loadTexture(Context context,String name){
@@ -101,7 +100,7 @@ final class ReadingAppearance {
         return tile;
     }
 
-    private static JSONObject palette(Context context){
+    static JSONObject palette(Context context){
         if(palette!=null)return palette;
         try(InputStreamReader reader=new InputStreamReader(context.getAssets().open(PALETTE),StandardCharsets.UTF_8)){
             StringBuilder json=new StringBuilder();
@@ -141,7 +140,9 @@ final class ReadingAppearance {
     Drawable background(Resources resources){
         if(image==null)return new ColorDrawable(paper);
         if(!custom){
-            return new LayerDrawable(new Drawable[]{new ColorDrawable(paper),textureTile(resources,image)});
+            Drawable texture=textureTile(resources,image);
+            texture.setAlpha(165);
+            return new LayerDrawable(new Drawable[]{new ColorDrawable(paper),texture});
         }
         return new Drawable(){
             private final Paint paint=new Paint(Paint.FILTER_BITMAP_FLAG);

@@ -23,7 +23,8 @@ final class CardGallery extends BaseAdapter {
     private final GridView grid;
     private final LinearLayout body;
     private final TextView usage;
-    private final Button title;
+    private final CardGroups.Tabs tabs;
+    private final ImageView emptyIcon;
     private final Button download,add;
     private AlertDialog dialog;
     private int page;
@@ -46,11 +47,16 @@ final class CardGallery extends BaseAdapter {
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(gap*2,gap*2,gap*2,0);
         for(int i=0;i<states.length;i++)states[i]=new AlbumState();
-        title=CardGroups.dropdown(host);
-        title.setTextSize(17);
-        title.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-        title.setOnClickListener(v->CardGroups.show(host,card,page,this::selectPage));
-        body.addView(title,-1,-2);
+        tabs=new CardGroups.Tabs(host,card,this::selectPage);
+        LinearLayout.LayoutParams bar=new LinearLayout.LayoutParams(-1,-2);
+        bar.setMargins(-gap,-gap,-gap,gap*2);
+        body.addView(tabs.strip,bar);
+        emptyIcon=new ImageView(host);
+        emptyIcon.setColorFilter(host.appearance.muted);
+        emptyIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams icon=new LinearLayout.LayoutParams(host.dp(62),host.dp(62));
+        icon.gravity=Gravity.CENTER_HORIZONTAL;
+        body.addView(emptyIcon,icon);
         usage=new TextView(host);
         host.themedText(usage,Surface.MUTED,Typeface.NORMAL);
         usage.setPadding(gap/2,0,0,gap);
@@ -112,8 +118,7 @@ final class CardGallery extends BaseAdapter {
 
     private void selectPage(int target){
         page=target;
-        title.setText(CardGroups.title(host,page));
-        title.setContentDescription(host.getString(R.string.card_groups)+", "+title.getText());
+        tabs.select(target,card);
         designs.clear();
         int focus=0;
         String selected=card.group()==page?card.designId():CardDesign.remembered(host,page);
@@ -127,7 +132,18 @@ final class CardGallery extends BaseAdapter {
         }
         int height=Math.max(180,Math.min(548,host.getResources().getConfiguration().screenHeightDp-132));
         grid.setVisibility(designs.isEmpty()?View.GONE:View.VISIBLE);
-        body.getLayoutParams().height=designs.isEmpty()?ViewGroup.LayoutParams.WRAP_CONTENT:host.dp(height);
+        body.getLayoutParams().height=host.dp(height);
+        boolean empty=designs.isEmpty();
+        emptyIcon.setVisibility(empty&&height>=260?View.VISIBLE:View.GONE);
+        if(empty)emptyIcon.setImageResource(page==PHOTOS?R.drawable.card_gallery:
+            page==BUILTIN?R.drawable.pochitay_bookshelf_foreground:ALBUMS[page-1].icon);
+        LinearLayout.LayoutParams icon=(LinearLayout.LayoutParams)emptyIcon.getLayoutParams();
+        icon.topMargin=Math.max(0,host.dp((height-224)/2));
+        for(Button action:new Button[]{download,add}){
+            LinearLayout.LayoutParams params=(LinearLayout.LayoutParams)action.getLayoutParams();
+            params.gravity=Gravity.CENTER_HORIZONTAL;
+            params.width=empty?ViewGroup.LayoutParams.WRAP_CONTENT:ViewGroup.LayoutParams.MATCH_PARENT;
+        }
         body.requestLayout();
         usage.setVisibility(bytes>0?View.VISIBLE:View.GONE);
         if(bytes>0)usage.setText(host.getString(R.string.card_storage,Formatter.formatShortFileSize(host,bytes)));
@@ -135,7 +151,15 @@ final class CardGallery extends BaseAdapter {
         download.setVisibility(View.GONE);
         grid.setNumColumns(page==BUILTIN&&host.getResources().getConfiguration().screenHeightDp>=620?2:3);
         notifyDataSetChanged();
-        grid.setSelection(focus);
+        // Keep the first row intact when the selected image already fits on screen.
+        int wanted=focus;
+        grid.setSelection(0);
+        grid.post(()->{
+            if(page!=target||!dialog.isShowing()||grid.getCount()==0)return;
+            if(wanted>grid.getLastVisiblePosition()||
+                (wanted==grid.getLastVisiblePosition()&&grid.getChildCount()>0&&
+                 grid.getChildAt(grid.getChildCount()-1).getBottom()>grid.getHeight()))grid.setSelection(wanted);
+        });
         if(page!=BUILTIN&&page!=PHOTOS){
             if(states[page].remaining>0)showProgress(states[page]);
             else checkAlbum(page);
@@ -226,6 +250,7 @@ final class CardGallery extends BaseAdapter {
         };
         CardDesign design=getItem(i);
         tile.setTag(design);
+        tile.setSelected(design.id.equals(card.designId()));
         tile.setContentDescription(design.name(host)+(design.photo==null?"":" "+(i+1)));
         tile.setScaleType(ImageView.ScaleType.FIT_XY);
         GradientDrawable edge=new GradientDrawable();

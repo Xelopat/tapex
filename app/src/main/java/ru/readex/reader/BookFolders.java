@@ -26,12 +26,12 @@ final class BookFolders {
     private final Map<String,Contents> previous;
     private final Map<String,Contents> current=new HashMap<>();
 
-    BookFolders(Context context){
+    BookFolders(Context context,boolean reuseListings){
         // Include the supported extensions in the key so a new format invalidates old listings.
         List<String> formats=new ArrayList<>(Book.FORMATS);
         formats.sort(String::compareTo);
         file=new AtomicFile(new File(context.getCacheDir(),"book-folders-v1-"+formats.hashCode()));
-        previous=readCache(file);
+        previous=reuseListings?readCache(file):null;
     }
 
     Contents read(File directory,boolean root){
@@ -39,7 +39,7 @@ final class BookFolders {
         StructStat stat=stat(path,root);
         if(stat==null||!OsConstants.S_ISDIR(stat.st_mode))return null;
         String stamp=stamp(stat);
-        Contents cached=previous.get(path);
+        Contents cached=previous==null?null:previous.get(path);
         if(stamp!=null&&cached!=null&&cached.stamp.equals(stamp)){
             current.put(path,cached);
             return cached;

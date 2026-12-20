@@ -1,8 +1,6 @@
-// FB2 omnibus editions often store a whole novel in one section. Measure
-// line breaks in the scrolling document once instead of rebuilding columns
-// whenever a reader changes the direction of a gesture.
-export function cutsForLines(lines,height,screen){
-    const cuts=[0]
+// Measure line breaks in the scrolling FB2 document once per layout.
+export function cutsForLines(lines,height,screen,start=0){
+    const cuts=[start]
     if(!(screen>0)||!(height>0))return [0,Math.max(1,height||0)]
     let last=0
     for(const {top,bottom} of lines){
@@ -13,12 +11,69 @@ export function cutsForLines(lines,height,screen){
             // than the viewport, every part must still be reachable.
             const cut=Math.min(limit,Math.floor(top),Math.max(Math.floor((last+top)/2),Math.ceil(bottom-screen)))
             if(last&&cut>cuts.at(-1)+1)cuts.push(cut)
+            else if(!last&&start<0&&limit>=0)cuts.push(Math.min(limit,Math.floor(top)))
             while(bottom>cuts.at(-1)+screen)cuts.push(cuts.at(-1)+screen)
         }
         last=bottom
     }
     if(height>cuts.at(-1))cuts.push(height)
     return cuts
+}
+
+// Keep one book-wide list of page starts. A section can begin halfway down
+// a page and need no new page of its own. Only the current section's line
+// boxes are needed during measurement.
+export class FlowPages {
+    constructor(heights,cuts){
+        this.cuts=cuts
+        this.origins=[]
+        this.order=[]
+        let top=0
+        heights.forEach((height,index)=>{
+            if(!height)return
+            this.order.push(index)
+            this.origins[index]=top
+            top+=height
+        })
+    }
+    get total(){return this.cuts.length-1}
+    pageAt(index,y){
+        return locateLinePage(this.cuts,this.origins[index]+y)
+    }
+    base(index){return Math.floor(this.pageAt(index,0))}
+    localAt(index,y){return this.pageAt(index,y)-this.base(index)}
+    locate(number){
+        if(!Number.isInteger(number)||number<1||number>this.total)return null
+        const top=this.cuts[number-1]
+        let lo=0,hi=this.order.length
+        while(lo+1<hi){
+            const mid=(lo+hi)>>1
+            if(this.origins[this.order[mid]]<=top)lo=mid
+            else hi=mid
+        }
+        const index=this.order[lo]
+        return {index,local:number-1-this.base(index),y:top-this.origins[index]}
+    }
+}
+
+export class FlowMeasure {
+    constructor(screen){
+        this.screen=screen
+        this.height=0
+        this.cuts=[0]
+    }
+    append(lines,height){
+        const start=this.cuts.at(-1)-this.height
+        const local=cutsForLines(lines,height,this.screen,start)
+        // The section end is provisional until the next section is measured.
+        for(let i=1;i<local.length-1;i++)this.cuts.push(this.height+local[i])
+        this.height+=height
+        if(start<0&&local[1]===0)local.shift()
+        return local
+    }
+    finish(heights){
+        return new FlowPages(heights,[...this.cuts,this.height])
+    }
 }
 
 export function lineLayout(doc,height,screen){
@@ -41,6 +96,16 @@ export function lineLayout(doc,height,screen){
         }else if(node.localName==='img')add(node.getBoundingClientRect())
     }
     return {cuts:cutsForLines(lines,height,screen),lines,height,screen}
+}
+
+// Used only when neither a saved scroll position nor a CFI resolved.
+// Column mode stored a fraction of page indices, so 1 means the start
+// of the final page, not the top of the following section.
+export function restoredFlowTop(target,height,cuts){
+    const offset=Math.max(0,Math.min(1,target.offset??0))
+    if(target.layout==='pages'&&cuts?.length>=2)
+        return cuts[Math.round(offset*(cuts.length-2))]
+    return offset*height
 }
 
 export function locateLinePage(cuts,y){

@@ -8,6 +8,7 @@ import android.view.View;
 import android.widget.*;
 import java.util.*;
 import java.util.function.Consumer;
+import java.util.function.ToIntFunction;
 import ru.readex.reader.LibraryActivity.StatusFilter;
 import ru.readex.reader.SmartShelves.Rule;
 
@@ -24,6 +25,7 @@ final class SmartShelfDialog {
     private StatusFilter status;
     private String format,folder;
     private int days;
+    private Runnable refresh;
 
     SmartShelfDialog(Surface host,SmartShelves store,LibraryFolders folders,Collection<Book> books,Rule original,
                      String search,StatusFilter filter){
@@ -98,7 +100,7 @@ final class SmartShelfDialog {
         pinned.setMinHeight(host.dp(48));
         host.themedText(pinned,Surface.INK,Typeface.NORMAL);
         pinned.setButtonTintList(android.content.res.ColorStateList.valueOf(host.appearance.accent));
-        pinned.setChecked(original!=null&&original.pinned);
+        pinned.setChecked(original==null||original.pinned);
         form.addView(pinned);
     }
 
@@ -149,11 +151,11 @@ final class SmartShelfDialog {
         return label;
     }
     private String period(int n){
-        return n==0?host.getString(R.string.smart_any):n==1?host.getString(R.string.smart_day):host.getString(R.string.smart_days,n);
+        return n==0?host.getString(R.string.smart_any):n==1?host.getString(R.string.smart_day):host.getResources().getQuantityString(R.plurals.smart_days,n,n);
     }
     private void pick(int title,String[] labels,int checked,Consumer<Integer> choose){
         host.dialog().setTitle(title).setSingleChoiceItems(labels,checked,(d,i)->{
-            d.dismiss();choose.accept(i);
+            d.dismiss();choose.accept(i);refresh.run();
         }).setNegativeButton(R.string.cancel,null).show();
     }
     private void pickText(TextView view,int title,List<String> items,String current,Consumer<String> choose){
@@ -163,18 +165,46 @@ final class SmartShelfDialog {
         pick(title,labels,items.indexOf(current),i->{view.setText(labels[i]);choose.accept(items.get(i));});
     }
 
-    void show(Consumer<Rule> saved){
+    private Rule draft(){
+        return new Rule(original==null?null:original.key,name.getText().toString(),query.getText().toString(),
+            status,author.getText().toString(),series.getText().toString(),format,folder,days,pinned.isChecked());
+    }
+
+    void show(ToIntFunction<Rule> count,Consumer<Rule> saved){
+        LinearLayout body=column();
         ScrollView scroll=new ScrollView(host);
         scroll.addView(form);
+        body.addView(scroll,new LinearLayout.LayoutParams(-1,-2,1));
+        TextView matches=new TextView(host);
+        host.themedText(matches,Surface.MUTED,Typeface.NORMAL);
+        matches.setPadding(host.dp(24),host.dp(4),host.dp(24),host.dp(4));
+        matches.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        body.addView(matches);
+        refresh=()->{
+            Rule rule=draft();
+            if(!rule.hasConditions()){matches.setText(R.string.smart_need_condition);return;}
+            int n=count.applyAsInt(rule);
+            matches.setText(n==0?host.getString(R.string.smart_empty):host.getString(R.string.matches_count,n));
+        };
+        android.text.TextWatcher watcher=new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int before,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int after){}
+            public void afterTextChanged(android.text.Editable s){
+                matches.removeCallbacks(refresh);
+                matches.postDelayed(refresh,180);
+            }
+        };
+        for(EditText field:new EditText[]{query,author,series})field.addTextChangedListener(watcher);
+        refresh.run();
         AlertDialog.Builder builder=host.dialog().setTitle(original==null?R.string.smart_create:R.string.smart_edit)
-            .setView(scroll).setPositiveButton(R.string.save,null).setNegativeButton(R.string.cancel,null);
+            .setView(body).setPositiveButton(R.string.save,null).setNegativeButton(R.string.cancel,null);
         if(original!=null)builder.setNeutralButton(R.string.delete,null);
         AlertDialog dialog=builder.create();
+        dialog.setOnDismissListener(d->matches.removeCallbacks(refresh));
         form.requestFocus();
         host.showBottomDialog(dialog);
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-            Rule rule=new Rule(original==null?null:original.key,name.getText().toString(),query.getText().toString(),
-                status,author.getText().toString(),series.getText().toString(),format,folder,days,pinned.isChecked());
+            Rule rule=draft();
             if(rule.name.isEmpty()||store.duplicate(rule.key,rule.name)){
                 name.requestFocus();
                 name.setError(host.getString(rule.name.isEmpty()?R.string.smart_name:R.string.smart_duplicate));
@@ -190,12 +220,15 @@ final class SmartShelfDialog {
             saved.accept(rule);
         });
         if(original!=null)dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->
-            host.dialog().setMessage(host.getString(R.string.smart_delete,original.name))
-                .setNegativeButton(R.string.cancel,null)
-                .setPositiveButton(R.string.delete,(d,i)->{
-                    store.remove(original.key);
-                    dialog.dismiss();
-                    saved.accept(null);
-                }).show());
+            confirmDelete(host,store,original,()->{dialog.dismiss();saved.accept(null);}));
+    }
+
+    static void confirmDelete(Surface host,SmartShelves store,Rule rule,Runnable removed){
+        host.dialog().setMessage(host.getString(R.string.smart_delete,rule.name))
+            .setNegativeButton(R.string.cancel,null)
+            .setPositiveButton(R.string.delete,(d,i)->{
+                store.remove(rule.key);
+                removed.run();
+            }).show();
     }
 }

@@ -1,0 +1,5 @@
+<resources>
+    <style name="TapexLaunchBehavior" parent="TapexLaunchNavigation">
+        <item name="android:windowSplashScreenBehavior">icon_preferred</item>
+    </style>
+</resources>

@@ -86,12 +86,6 @@ export function pdfParagraphs({lines,size,width},neighbors=[]){
     return result
 }
 
-export function ocrParagraphs(text){
-    return text.replace(/\r/g,'').split(/\n[ \t]*\n+/).map(block=>block
-        .replace(/(\p{L})[-\u00ad]\s*\n\s*(?=\p{Ll})/gu,'$1').replace(/\s+/g,' ').trim())
-        .filter(line=>line&&!/^[—–\s-]*\d{1,5}[—–\s-]*$/.test(line))
-}
-
 export async function openPdfText(pdf){
     const {getDocument,GlobalWorkerOptions,PDFDataRangeTransport}=await import('./vendor/pdfjs/pdf.js')
     GlobalWorkerOptions.workerSrc=new URL('./vendor/pdfjs/pdf.worker.js',import.meta.url).href
@@ -111,8 +105,7 @@ export async function openPdfText(pdf){
     task.onPassword=()=>{void task.destroy()}
     const doc=await task.promise
     if(doc.numPages!==pdf.count){await task.destroy();throw Error('PDF page count mismatch')}
-    const cache=new Map(),recognized=new Map(),lifetime=new AbortController()
-    const lang=pdf.ocr
+    const cache=new Map()
     async function read(index){
         const page=await doc.getPage(index+1)
         try{
@@ -135,22 +128,9 @@ export async function openPdfText(pdf){
     }
     async function paragraphs(index){
         const current=await page(index)
-        if(current?.table)return []
-        if(current?.lines.length){
-            const neighbors=await Promise.all([index-1,index+1].filter(i=>i>=0&&i<pdf.count).map(page))
-            const lines=pdfParagraphs(current,neighbors.filter(Boolean))
-            if(lines.length)return lines
-        }
-        if(!lang||lifetime.signal.aborted)return []
-        if(!recognized.has(index)){
-            if(recognized.size>=12)recognized.delete(recognized.keys().next().value)
-            recognized.set(index,pdf.recognize(index,lang,lifetime.signal).then(ocrParagraphs).catch(error=>{
-                recognized.delete(index)
-                if(!lifetime.signal.aborted)pdf.onOcrError?.(error)
-                return []
-            }))
-        }
-        return recognized.get(index)
+        if(current?.table||!current?.lines.length)return []
+        const neighbors=await Promise.all([index-1,index+1].filter(i=>i>=0&&i<pdf.count).map(page))
+        return pdfParagraphs(current,neighbors.filter(Boolean))
     }
     async function content(index,illustrations){
         const lines=await paragraphs(index)
@@ -184,7 +164,6 @@ export async function openPdfText(pdf){
             destroy(){for(const section of sections)section.unload()}}
     }
     return {createBook,paragraphs,close(){
-        lifetime.abort()
         return task.destroy().catch(error=>console.warn(error))
     }}
 }

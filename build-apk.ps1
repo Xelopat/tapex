@@ -3,7 +3,10 @@ param(
     [string]$Jdk = $env:JAVA_HOME,
     [string]$Gradle,
     [string]$DebugKeystore,
-    [switch]$Website
+    [switch]$Website,
+    [string]$ReleaseKeystore=$env:TAPEX_RELEASE_KEYSTORE,
+    [string]$ReleaseAlias=$env:TAPEX_RELEASE_ALIAS,
+    [string]$ReleaseCertificateSha256=$env:TAPEX_RELEASE_CERT_SHA256
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
@@ -13,15 +16,32 @@ $env:JAVA_HOME = $Jdk
 $env:Path = (Join-Path $Jdk 'bin') + ';' + $env:Path
 $tools = Join-Path $Sdk 'build-tools/36.0.0'
 $src = Join-Path $PSScriptRoot 'app/src/main'
-$signing = Join-Path $PSScriptRoot 'build/sdk'
-$keystore = Join-Path $signing 'readex-debug.jks'
-$keyAlias = 'readex'
-if ($DebugKeystore) {
-    $keystore = (Get-Item -LiteralPath $DebugKeystore).FullName
-    $keyAlias = 'androiddebugkey'
-}
-if ($Website -and ($DebugKeystore -or !(Test-Path -LiteralPath $keystore -PathType Leaf))) {
-    throw 'Website builds require the existing website keystore. Refusing to substitute or create a key.'
+$properties = @()
+if ($Website) {
+    if ($DebugKeystore) { throw 'Never use -DebugKeystore with -Website.' }
+    if (!$ReleaseKeystore -or !$ReleaseAlias) {
+        throw 'Specify -ReleaseKeystore and -ReleaseAlias for the protected website key. No key will be created.'
+    }
+    $keystore = (Get-Item -LiteralPath $ReleaseKeystore).FullName
+    if ($ReleaseCertificateSha256) {
+        $expected = ($ReleaseCertificateSha256 -replace ':','').ToLowerInvariant()
+        if ($expected -notmatch '^[0-9a-f]{64}$') { throw 'Invalid release certificate fingerprint.' }
+    } else {
+        # Public certificate SHA-256 pinned only for explicitly selected website builds.
+        $expected = "c9888a13f2f0a32513fce35bf853d6e32ec928ce2880a511c00feec55db04aab"
+    }
+    $properties += "-PtapexWebsiteSigner=$expected"
+} else {
+    if (!$DebugKeystore) {
+        $DebugKeystore = Join-Path $PSScriptRoot '.local/signing/debug.keystore'
+        if (!(Test-Path -LiteralPath $DebugKeystore)) {
+            $DebugKeystore = Join-Path $env:USERPROFILE '.android/debug.keystore'
+        }
+    }
+    if (!(Test-Path -LiteralPath $DebugKeystore -PathType Leaf)) {
+        throw 'Supply the existing Android debug keystore with -DebugKeystore.'
+    }
+    $properties += "-PtapexDebugKeystore=$((Get-Item -LiteralPath $DebugKeystore).FullName)"
 }
 $work = Join-Path $PSScriptRoot 'build/sdk-open-spen'
 $out = Join-Path $PSScriptRoot 'build/outputs'
@@ -42,27 +62,36 @@ if (!$Gradle) {
 }
 if (!$Gradle) { throw 'Specify Gradle 9.4.1 via -Gradle (path to gradle.bat).' }
 $env:ANDROID_HOME = $Sdk
-New-Item -ItemType Directory -Force $work,$out,$signing | Out-Null
-& $Gradle -p $PSScriptRoot --console=plain --max-workers=4 '-Dorg.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8' :app:assembleRelease
+New-Item -ItemType Directory -Force $work,$out | Out-Null
+$task = if ($Website) { ':app:assembleRelease' } else { ':app:assembleDebug' }
+& $Gradle -p $PSScriptRoot --console=plain --max-workers=4 '-Dorg.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8' @properties $task
 if ($LASTEXITCODE) { throw 'Gradle failed.' }
-$unsigned = Join-Path $PSScriptRoot 'app/build/outputs/apk/release/app-release-unsigned.apk'
-# Preserve the classpath used by tests/reader/test-shelves.ps1.
-& "$Jdk/bin/jar.exe" cf "$work/classes.jar" -C "$PSScriptRoot/app/build/intermediates/javac/release/compileReleaseJavaWithJavac/classes" .
-& "$tools/zipalign.exe" -c -P 16 4 $unsigned
-if (!$DebugKeystore -and !(Test-Path -LiteralPath $keystore)) {
-    & "$Jdk/bin/keytool.exe" -genkeypair -keystore $keystore -storepass android -keypass android -alias $keyAlias -dname 'CN=Readex Debug' -keyalg RSA -keysize 2048 -validity 3650
-}
-& "$tools/apksigner.bat" sign --ks $keystore --ks-key-alias $keyAlias --ks-pass pass:android --key-pass pass:android --out "$work/signed.apk" $unsigned
-$signer = & "$tools/apksigner.bat" verify --print-certs "$work/signed.apk"
-if ($LASTEXITCODE -ne 0) { throw 'Signature verification failed' }
+$variant = if ($Website) { 'release' } else { 'debug' }
+$metadata = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "app/build/outputs/apk/$variant/output-metadata.json") | ConvertFrom-Json
+$versionName = $metadata.elements[0].versionName
+$versionCode = $metadata.elements[0].versionCode
 if ($Website) {
-    $source = Get-Content -Raw -LiteralPath "$src/java/ru/readex/reader/AppUpdates.java"
-    $expected = [regex]::Match($source, 'SITE_SIGNER = "([0-9a-f]{64})"').Groups[1].Value
-    if (!$expected -or !($signer -match "certificate SHA-256 digest: $expected$")) { throw 'Wrong website signing key' }
+    $package = 'ru.tapex.reader'
+    $unsigned = Join-Path $PSScriptRoot 'app/build/outputs/apk/release/app-release-unsigned.apk'
+    # apksigner prompts for the protected key's password. Never pass it on the command line.
+    $signed = Join-Path $work 'website-signed.apk'
+    & "$tools/apksigner.bat" sign --ks $keystore --ks-key-alias $ReleaseAlias --out $signed $unsigned
+    if ($LASTEXITCODE) { throw 'Website signing failed.' }
+} else {
+    $package = 'ru.tapex.reader.debug'
+    $signed = Join-Path $PSScriptRoot 'app/build/outputs/apk/debug/app-debug.apk'
+    & "$Jdk/bin/jar.exe" cf "$work/classes.jar" -C "$PSScriptRoot/app/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes" .
 }
-Copy-Item -LiteralPath "$work/signed.apk" -Destination "$out/$apkName" -Force
-if (Test-Path -LiteralPath "$work/signed.apk.idsig") {
-    Copy-Item -LiteralPath "$work/signed.apk.idsig" -Destination "$out/$apkName.idsig" -Force
+& "$tools/zipalign.exe" -c -P 16 4 $signed
+$signer = & "$tools/apksigner.bat" verify --print-certs $signed
+if ($LASTEXITCODE) { throw 'Signature verification failed' }
+if ($Website -and !($signer -match "certificate SHA-256 digest: $expected$")) { throw 'Wrong website signing key' }
+$badging = & "$tools/aapt2.exe" dump badging $signed
+if (!($badging -like "package: name='$package' *")) { throw "Expected package $package" }
+Write-Output "Verified $package $versionName"
+Copy-Item -LiteralPath $signed -Destination "$out/$apkName" -Force
+if (Test-Path -LiteralPath "$signed.idsig") {
+    Copy-Item -LiteralPath "$signed.idsig" -Destination "$out/$apkName.idsig" -Force
 }
 $notes = @{}
 foreach ($locale in @{ en = 'values'; ru = 'values-ru' }.GetEnumerator()) {

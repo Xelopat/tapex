@@ -42,20 +42,23 @@ import java.util.concurrent.Future;
 import java.util.function.Consumer;
 
 public final class LibraryTransferActivity extends Surface {
-    static final String BOOK = "transfer-book", ENTRY = "transfer-entry", BOOKS = "transfer-selection";
+    private final CloudDownloads cloudDownloads=new CloudDownloads(this);
+    static final String BOOK = "transfer-book", TITLE = "transfer-title", ENTRY = "transfer-entry", BOOKS = "transfer-selection";
     static final int RESULT_TRANSFER=61;
     private static final int PICK_IMPORT=1, PICK_EXPORT=2, PICK_MATCH=3, GOOGLE_AUTH=4;
     private static final int[] SECTIONS={LibraryTransfer.FILES,LibraryTransfer.METADATA,LibraryTransfer.READING,LibraryTransfer.SETTINGS,LibraryTransfer.VOCABULARY};
     private static final int[] LABELS={R.string.transfer_files,R.string.transfer_metadata,R.string.transfer_reading,R.string.transfer_settings,R.string.transfer_vocabulary};
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
-    private LinearLayout pane;
+    private LinearLayout pane,bar;
     private ScrollView scroll;
+    private int cloudOffset;
     private int page;
     private Book current;
     private String entry;
     private boolean rarContainer;
     private ArrayList<String> selection,initialSelection;
     private List<Book> exportScope;
+    private int exportMask;
     private LibraryTransfer.Preview preview;
     private LibraryTransfer.Item manual;
     private File exported;
@@ -76,79 +79,524 @@ public final class LibraryTransferActivity extends Surface {
         selection=initialSelection;
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
+        bar=new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        root.addView(bar,new LinearLayout.LayoutParams(-1,-2));
         scroll=new ScrollView(this);
         pane=new LinearLayout(this);
         pane.setOrientation(LinearLayout.VERTICAL);
         pane.setPadding(dp(18),dp(10),dp(18),dp(24));
         scroll.addView(pane);
-        root.addView(scroll,new LinearLayout.LayoutParams(-1,-1));
+        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         mount(root);
-        home();
+        if(android.os.Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+            android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::navigateBack);
+        if(state!=null&&state.containsKey("export-mask")){
+            selection=state.getStringArrayList("export-books");
+            chooseExport(state.getInt("export-mask"));
+        }else home();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state){
+        super.onSaveInstanceState(state);
+        if(page==R.string.transfer_create||page==R.string.transfer_ready){
+            state.putInt("export-mask",exportMask);
+            if(selection!=null)state.putStringArrayList("export-books",selection);
+        }
     }
 
     private void home() {
         clearPreview();
         if(exported!=null){exported.delete();exported=null;}
         if(initialSelection!=null){chooseExport();return;}
-        heading(current==null?R.string.transfer_sync_title:R.string.transfer_title);
-        if(current==null)button(R.string.sync_title,this::cloud);
-        text(getString(R.string.transfer_intro));
-        button(R.string.transfer_create,this::chooseExport);
-        button(R.string.transfer_restore,()->pick(PICK_IMPORT));
+        heading(current==null?R.string.transfer_sync_title:R.string.transfer_book_title);
+        if(current==null)link(R.string.sync_google,R.drawable.library_cloud,this::cloud,R.string.sync_link_hint);
+        else text(currentTitle());
+        link(R.string.transfer_create,R.drawable.library_transfer,this::chooseExport,current==null?R.string.transfer_export_hint:R.string.transfer_export_current);
+        link(R.string.transfer_restore,R.drawable.library_open_file,()->pick(PICK_IMPORT),R.string.transfer_restore_hint);
+    }
+
+    private void link(int title,int icon,Runnable action,int summary){
+        Button row=link(title,icon,action);
+        bindAppearance(row,a->{
+            String name=getString(title);
+            android.text.SpannableString caption=new android.text.SpannableString(name+"\n"+getString(summary));
+            caption.setSpan(new android.text.style.RelativeSizeSpan(.84f),name.length()+1,caption.length(),0);
+            caption.setSpan(new android.text.style.ForegroundColorSpan(a.muted),name.length()+1,caption.length(),0);
+            row.setText(caption);
+            row.setPaddingRelative(dp(4),dp(10),dp(4),dp(10));
+        });
+    }
+
+    private Button link(int title,int icon,Runnable action){
+        Button row=button(title,action);
+        row.setCompoundDrawablePadding(dp(14));
+        bindAppearance(row,a->{
+            android.graphics.drawable.Drawable glyph=getDrawable(icon).mutate();
+            glyph.setTint(a.accent);
+            android.graphics.drawable.Drawable arrow=getDrawable(R.drawable.library_disclosure).mutate();
+            arrow.setTint(a.muted);
+            row.setCompoundDrawablesRelativeWithIntrinsicBounds(glyph,null,arrow,null);
+        });
+        return row;
     }
 
     private void cloud(){
         heading(R.string.sync_title);
-        text(getString(R.string.sync_intro));
         android.content.SharedPreferences prefs=CloudSync.prefs(this);
         if(CloudSync.active()){
-            text(getString(R.string.sync_running));
+            text(CloudSync.progress(this));
             pane.postDelayed(()->{if(live(generation)&&page==R.string.sync_title)cloud();},750);
             return;
         }
         String type=prefs.getString(CloudSync.TYPE,null);
         if(type==null){
-            button(R.string.sync_google,()->connect(false));
-            button(R.string.sync_yandex,()->connect(true));
+            if(!CloudSync.googleAvailable(this)){
+                text(getString(R.string.sync_google_unavailable));
+                link(R.string.transfer_create,R.drawable.library_transfer,this::chooseExport,R.string.transfer_export_hint);
+                link(R.string.transfer_restore,R.drawable.library_open_file,()->pick(PICK_IMPORT),R.string.transfer_restore_hint);
+                return;
+            }
+            text(getString(R.string.sync_start_summary));
+            CheckBox list=choice();
+            list.setText(R.string.catalog_start);
+            list.setChecked(CloudLibrary.listed(prefs));
+            pane.addView(list);
+            exclusions(prefs);
+            text(getString(R.string.sync_google_info)).setTextSize(14);
+            text(getString(R.string.sync_privacy)).setTextSize(14);
+            button(R.string.sync_connect,()->{
+                prefs.edit().putBoolean(CloudLibrary.LIST,list.isChecked()).apply();
+                syncNow();
+            });
             return;
         }
-        TextView provider=text(getString(CloudSync.GOOGLE.equals(type)?R.string.sync_google:R.string.sync_yandex));
+        TextView provider=text(getString(R.string.sync_google));
         themedText(provider,INK,Typeface.BOLD);
+        provider.setOnLongClickListener(v->{
+            dialog().setTitle(R.string.sync_google).setMessage(getString(R.string.sync_quota,
+                prefs.getInt("last-drive-calls",0),prefs.getInt("last-drive-units",0),
+                prefs.getLong("drive-calls",0),prefs.getLong("drive-units",0)))
+                .setPositiveButton(R.string.done,null).show();
+            return true;
+        });
+
         long time=prefs.getLong(CloudSync.LAST,0);
-        if(time!=0)text(getString(R.string.sync_status,
+        boolean unfinished=prefs.getBoolean(CloudSync.PARTIAL,false);
+        if(unfinished)themedText(text(getString(R.string.sync_partial)),INK,Typeface.BOLD);
+        else if(time!=0)text(getString(R.string.sync_status,
             java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT)
                 .format(new java.util.Date(time)),prefs.getInt(CloudSync.COUNT,0)));
         String error=prefs.getString(CloudSync.ERROR,"");
+        if(!unfinished&&prefs.contains(CloudSyncJob.PENDING)&&(error.isEmpty()||"sync_network".equals(error)||"sync_busy".equals(error)))
+            text(getString(R.string.sync_waiting));
         if(error.startsWith("sync_")){
-            int label=getResources().getIdentifier(error,"string",getPackageName());
-            if(label!=0)text(getString(label));
+            text(getString(CloudSync.errorLabel(error)));
         }
+        button("sync_conflict".equals(error)?R.string.sync_review:error.isEmpty()?R.string.sync_now:R.string.sync_try_again,this::syncNow);
         android.widget.Switch auto=new android.widget.Switch(this);
         auto.setText(R.string.sync_auto);
         auto.setMinHeight(dp(54));
         auto.setTextSize(16);
         themedSwitch(auto);
         auto.setChecked(prefs.getBoolean(CloudSync.AUTO,true));
-        auto.setOnCheckedChangeListener((v,enabled)->prefs.edit().putBoolean(CloudSync.AUTO,enabled).apply());
         pane.addView(auto,new LinearLayout.LayoutParams(-1,-2));
-        button("sync_conflict".equals(error)?R.string.sync_review:R.string.sync_now,()->syncNow(null,null,null));
+        themedText(text(getString(R.string.sync_options)),INK,Typeface.BOLD);
+        text(getString(R.string.sync_default)).setTextSize(14);
+        syncOption(prefs,CloudLibrary.LIST,R.string.catalog_list);
+        syncOption(prefs,CloudData.STATS,R.string.sync_stats);
+        syncOption(prefs,CloudData.WORDS,R.string.sync_words);
+        syncOption(prefs,CloudData.SHELVES,R.string.sync_shelves);
+        if(CloudLibrary.listed(prefs)){
+            themedText(text(getString(R.string.sync_file_controls)),INK,Typeface.BOLD);
+            syncOption(prefs,CloudLibrary.CATALOG,R.string.sync_books);
+        }
+        if(prefs.getBoolean(CloudLibrary.CATALOG,false)){
+            Button scope=button(R.string.sync_all_files,()->uploadScope(prefs));
+            if(CloudLibrary.legacySelection(prefs))text(getString(R.string.sync_reselect));
+            if(prefs.getBoolean(CloudLibrary.SELECTIVE,false))
+                scope.setText(prefs.getStringSet(CloudLibrary.SELECTED,java.util.Collections.emptySet()).isEmpty()?
+                    getString(R.string.sync_download_only):getString(R.string.sync_selected_files,prefs.getStringSet(CloudLibrary.SELECTED,java.util.Collections.emptySet()).size()));
+        }
+        if(CloudLibrary.listed(prefs))syncOption(prefs,CloudLibrary.WIFI,R.string.sync_wifi);
+        boolean receiving=prefs.getBoolean(CloudLibrary.SELECTIVE,false)&&prefs.getStringSet(CloudLibrary.SELECTED,java.util.Collections.emptySet()).isEmpty();
+        TextView uploadHint=prefs.getBoolean(CloudLibrary.CATALOG,false)&&!receiving?
+            text(getString(auto.isChecked()?R.string.sync_upload_auto:R.string.sync_upload_manual)):null;
+        if(uploadHint!=null)uploadHint.setTextSize(14);
+        auto.setOnCheckedChangeListener((v,enabled)->{
+            prefs.edit().putBoolean(CloudSync.AUTO,enabled).apply();
+            if(uploadHint!=null)uploadHint.setText(enabled?R.string.sync_upload_auto:R.string.sync_upload_manual);
+            if(enabled){CloudSync.optionsChanged();CloudSyncJob.enqueue(this);}
+            else CloudSyncJob.clear(this);
+        });
+        if(CloudLibrary.listed(prefs)){
+            int missing=new CloudDownloads.Plan(CloudLibrary.available(prefs),null).books.size();
+            if(missing>0)button(R.string.sync_download_all,()->cloudDownloads.confirm(null,
+                getString(R.string.sync_library_download),this::cloud))
+                .setText(getString(R.string.sync_download_count,missing));
+        }
+        if(CloudLibrary.listed(prefs))button(R.string.catalog_storage,this::storage);
+        exclusions(prefs);
+        themedText(text(getString(R.string.sync_account)),INK,Typeface.BOLD);
+        text(getString(R.string.sync_data_info)).setTextSize(14);
         button(R.string.sync_disconnect,()->dialog().setMessage(R.string.sync_confirm)
             .setNegativeButton(android.R.string.cancel,null)
             .setPositiveButton(R.string.sync_disconnect,(d,w)->{
                 busy(R.string.sync_running,false);
                 CloudSync.disconnect(this,ok->{
-                    if(!isFinishing()&&!isDestroyed()){cloud();if(!ok)alert(R.string.sync_invalid);}
+                    if(!isFinishing()&&!isDestroyed()){cloud();if(!ok)alert(ReaderWeb.dataError(this,R.string.sync_invalid));}
                 });
             }).show());
     }
 
-    private android.widget.EditText field(int hint,boolean secret){
+    private void syncOption(android.content.SharedPreferences prefs,String key,int label){
+        android.widget.Switch option=new android.widget.Switch(this);
+        option.setText(label);
+        option.setMinHeight(dp(50));
+        option.setTextSize(16);
+        themedSwitch(option);
+        option.setChecked(CloudLibrary.LIST.equals(key)?CloudLibrary.listed(prefs):prefs.getBoolean(key,false));
+        option.setOnCheckedChangeListener((v,on)->{
+            if(on==(CloudLibrary.LIST.equals(key)?CloudLibrary.listed(prefs):prefs.getBoolean(key,false)))return;
+            if(CloudSync.active()){cloud();return;}
+            Runnable save=()->{
+                android.content.SharedPreferences.Editor setting=prefs.edit().putBoolean(key,on);
+                if(CloudLibrary.LIST.equals(key)&&!on)setting.putBoolean(CloudLibrary.CATALOG,false);
+                if(CloudLibrary.CATALOG.equals(key))setting.putBoolean(CloudLibrary.LIST,true);
+                setting.apply();
+                CloudSync.optionsChanged();
+                option.setChecked(on);
+                if(CloudLibrary.CATALOG.equals(key)||CloudLibrary.LIST.equals(key)||CloudLibrary.WIFI.equals(key)){
+                    if("sync_wifi_wait".equals(prefs.getString(CloudSync.ERROR,"")))prefs.edit().remove(CloudSync.ERROR).apply();
+                    cloud();
+                }
+                CloudSyncJob.enqueue(this);
+            };
+            if(on&&CloudLibrary.CATALOG.equals(key)){
+                option.setChecked(false);
+                uploadScope(prefs);
+            }else save.run();
+        });
+        pane.addView(option,new LinearLayout.LayoutParams(-1,-2));
+        if(CloudData.STATS.equals(key))text(getString(R.string.sync_stats_hint)).setTextSize(14);
+    }
+
+    private void uploadScope(android.content.SharedPreferences prefs){
+        boolean wifi=prefs.getBoolean(CloudLibrary.WIFI,false);
+        String[] choices={getString(R.string.sync_all),getString(R.string.sync_pick),getString(R.string.sync_download_only)};
+        int selectedMode=!prefs.getBoolean(CloudLibrary.SELECTIVE,false)?0:
+            prefs.getStringSet(CloudLibrary.SELECTED,java.util.Collections.emptySet()).isEmpty()?2:1;
+        dialog().setTitle(R.string.sync_mode).setSingleChoiceItems(choices,selectedMode,(d,index)->{
+            d.dismiss();
+            if(index==0)saveUploads(prefs,null,null,wifi);
+            else if(index==1)chooseUploads(prefs,wifi);
+            else downloadOnly(prefs,wifi);
+        }).setNegativeButton(android.R.string.cancel,null).show();
+    }
+
+    private void downloadOnly(android.content.SharedPreferences prefs,boolean wifi){
+        dialog().setTitle(R.string.sync_download_only).setMessage(R.string.sync_no_upload)
+            .setPositiveButton(R.string.sync_save_selection,(d,w)->enableUploads(prefs,
+                java.util.Collections.emptySet(),java.util.Collections.emptySet(),wifi))
+            .setNegativeButton(android.R.string.cancel,null).show();
+    }
+
+    private void chooseUploads(android.content.SharedPreferences prefs,boolean wifi){
+        Set<String> picked=new LinkedHashSet<>();
+        Set<String> saved=prefs.getStringSet(CloudLibrary.SELECTED,java.util.Collections.emptySet());
+        busy(R.string.sync_hashing,true);
+        work(()->{
+            List<Book> books=new ArrayList<>();
+            BookEdits edits=new BookEdits(this);
+            CloudLibrary index=new CloudLibrary(this);
+            index.index(null);
+            Set<String> excluded=CloudPrivacy.excluded(this);
+            CloudLibrary.Uploads uploads=new CloudLibrary.Uploads(prefs);
+            boolean restore=!saved.isEmpty()&&!CloudLibrary.legacySelection(prefs);
+            for(Map.Entry<String,List<Book>> row:index.local.entrySet()){
+                if(Thread.currentThread().isInterrupted())throw new InterruptedException();
+                if(excluded.contains(row.getKey()))continue;
+                for(Book file:row.getValue())books.add(edits.apply(file));
+                Book selected=restore?uploads.source(row.getKey(),row.getValue()):null;
+                if(selected!=null)picked.add(selected.readerId());
+            }
+            books.sort(java.util.Comparator.comparing(Book::displayTitle,String.CASE_INSENSITIVE_ORDER));
+            return books;
+        },books->{cloud();pickUploads(prefs,books,picked,wifi);});
+    }
+
+    private void saveUploads(android.content.SharedPreferences prefs,Set<String> selected,Set<String> hints,boolean wifi){
+        if(!prefs.contains(CloudSync.TYPE)||CloudSync.active()){cloud();alert(R.string.sync_running);return;}
+        busy(R.string.sync_hashing,true);
+        work(()->new CloudStorage.Summary(this,selected),summary->{
+            cloud();
+            dialog().setTitle(R.string.sync_books)
+                .setMessage((hints!=null&&selected.size()<hints.size()?getString(R.string.sync_selection_summary,hints.size())+"\n\n":"")+
+                    getString(R.string.catalog_summary,summary.count,CloudStorage.size(this,summary.total),
+                    summary.existing,CloudStorage.size(this,summary.bytes))+getString(wifi?R.string.sync_wifi:R.string.sync_mobile_info)+"\n\n"+
+                    getString(R.string.sync_book_info))
+                .setNegativeButton(android.R.string.cancel,null)
+                .setPositiveButton(R.string.sync_save_selection,(d,w)->enableUploads(prefs,selected,hints,wifi)).show();
+        });
+    }
+
+    private void enableUploads(android.content.SharedPreferences prefs,Set<String> selected,Set<String> hints,boolean wifi){
+        if(!prefs.contains(CloudSync.TYPE)||CloudSync.active()){cloud();alert(R.string.sync_running);return;}
+        android.content.SharedPreferences.Editor edit=prefs.edit().putBoolean(CloudLibrary.LIST,true).putBoolean(CloudLibrary.CATALOG,true)
+            .putBoolean(CloudLibrary.SELECTIVE,selected!=null).putBoolean(CloudLibrary.WIFI,wifi);
+        if(selected!=null)edit.putStringSet(CloudLibrary.SELECTED,selected).putStringSet(CloudLibrary.PREFERRED,hints);
+        if("sync_wifi_wait".equals(prefs.getString(CloudSync.ERROR,"")))edit.remove(CloudSync.ERROR);
+        edit.apply();
+        CloudSync.optionsChanged();
+        CloudSyncJob.filesAdded(this);
+        cloud();
+    }
+
+    private String itemLabel(JSONObject item){
+        return item.optString("title")+", "+Book.extension(item.optString("name")).toUpperCase(java.util.Locale.ROOT)+
+            ", "+CloudStorage.size(this,item.optLong("size"));
+    }
+    private void storage(){
+        heading(R.string.catalog_storage);
+        android.content.SharedPreferences p=CloudSync.prefs(this);
+        JSONObject data=CatalogState.read(p,CloudLibrary.INVENTORY);
+        List<String> all=CatalogState.keys(data);
+        all.sort(java.util.Comparator.comparing(h->data.optJSONObject(h).optString("title"),String.CASE_INSENSITIVE_ORDER));
+        long bytes=0;
+        int count=0;
+        for(String h:all){
+            JSONObject item=data.optJSONObject(h);
+            if(item.optBoolean("downloadable")){count++;bytes+=item.optLong("size");}
+        }
+        text(getString(R.string.catalog_usage,count,CloudStorage.size(this,bytes)));
+        if(CatalogState.read(p,CatalogState.PENDING).length()>0)text(getString(R.string.catalog_queued));
+        button(R.string.sync_now,this::syncNow);
+        if(all.isEmpty())return;
+        button(R.string.catalog_duplicates,()->{
+            busy(R.string.sync_hashing,true);
+            work(()->CloudStorage.similar(this,data),pairs->{
+                storage();
+                if(pairs.isEmpty()){alert(R.string.catalog_unique);return;}
+                String[] choices=new String[pairs.size()];
+                for(int i=0;i<choices.length;i++){
+                    String[] pair=pairs.get(i);
+                    choices[i]=itemLabel(data.optJSONObject(pair[0]))+"\n"+itemLabel(data.optJSONObject(pair[1]));
+                }
+                dialog().setTitle(R.string.catalog_duplicates).setItems(choices,(d,i)->{
+                    String[] pair=pairs.get(i);
+                    String[] names=new String[2];
+                    for(int k=0;k<2;k++){
+                        JSONObject item=data.optJSONObject(pair[k]);
+                        names[k]=itemLabel(item)+"\n"+item.optString("author")+", "+item.optString("name");
+                    }
+                    dialog().setTitle(R.string.catalog_primary).setItems(names,(picker,keep)->
+                        CloudStorage.confirm(this,p.getString("device",""),pair[1-keep],names[keep],
+                            CatalogState.JOIN,pair[keep],R.string.catalog_join_hint,this::syncNow))
+                        .setNegativeButton(android.R.string.cancel,null).show();
+                }).setNegativeButton(android.R.string.cancel,null).show();
+            });
+        });
+        String[] labels=new String[all.size()];
+        for(int i=0;i<labels.length;i++){
+            String h=all.get(i);
+            JSONObject item=data.optJSONObject(h);
+            labels[i]=itemLabel(item)+(item.optBoolean("downloadable")?"":", "+getString(R.string.catalog_only));
+        }
+        button(R.string.catalog_manage,()->dialog().setTitle(R.string.catalog_manage).setItems(labels,(d,i)->{
+            String h=all.get(i);
+            CloudStorage.menu(this,h,labels[i],null,this::syncNow);
+        }).setNegativeButton(android.R.string.cancel,null).show());
+    }
+
+    private void exclusions(android.content.SharedPreferences prefs){
+        int count=CloudPrivacy.excluded(this).size();
+        Button button=button(R.string.sync_exclude,()->{
+            busy(R.string.sync_hashing,true);
+            Map<String,String> hashes=new HashMap<>();
+            Map<String,String> labels=new HashMap<>();
+            Set<String> selected=new LinkedHashSet<>();
+            Set<String> saved=CloudPrivacy.excluded(this);
+            work(()->{
+                List<Book> books=new ArrayList<>();
+                BookEdits edits=new BookEdits(this);
+                for(Book file:LibraryTransfer.library(this).values()){
+                    if(Thread.currentThread().isInterrupted())throw new InterruptedException();
+                    if(!Book.FORMATS.contains(Book.extension(file.name)))continue;
+                    try{
+                        String hash=BookContent.hashForOpening(this,file,"");
+                        Book b=edits.apply(file);
+                        if(labels.putIfAbsent(hash,b.displayTitle())!=null)continue;
+                        hashes.put(b.readerId(),hash);
+                        if(saved.contains(hash))selected.add(b.readerId());
+                        books.add(b);
+                    }catch(IOException|SecurityException ignored){}
+                }
+                books.sort(java.util.Comparator.comparing(Book::displayTitle,String.CASE_INSENSITIVE_ORDER));
+                return books;
+            },books->{
+                cloud();
+                pickBooks(books,selected,R.string.sync_exclude_count,()->{
+                    if(CloudSync.active()){cloud();alert(R.string.sync_running);return;}
+                    Set<String> hidden=new LinkedHashSet<>(saved);
+                    hidden.removeAll(hashes.values());
+                    for(String id:selected)hidden.add(hashes.get(id));
+                    hashes.keySet().retainAll(selected);
+                    CloudPrivacy.link(this,hashes);
+                    CloudPrivacy.save(this,hidden,labels);
+                    CloudSync.optionsChanged();
+                    CloudSyncJob.enqueue(this);
+                    cloud();
+                });
+            });
+        });
+        if(count>0)button.setText(getString(R.string.sync_exclude_count,count));
+    }
+
+    private void pickUploads(android.content.SharedPreferences prefs,List<Book> books,Set<String> selected,boolean wifi){
+        pickBooks(books,selected,R.string.sync_filter_files,()->{
+            if(selected.isEmpty()){downloadOnly(prefs,wifi);return;}
+            busy(R.string.sync_hashing,true);
+            work(()->{
+                Set<String> digests=new LinkedHashSet<>();
+                for(Book file:books)if(selected.contains(file.readerId())){
+                    if(Thread.currentThread().isInterrupted())throw new InterruptedException();
+                    digests.add(BookContent.hashForOpening(this,file,""));
+                }
+                return digests;
+            },digests->saveUploads(prefs,digests,selected,wifi));
+        });
+    }
+
+    private void pickBooks(List<Book> books,Set<String> selected,int title,Runnable apply){
+        Map<String,Integer> names=new HashMap<>();
+        for(Book b:books){
+            names.merge(b.displayTitle(),1,Integer::sum);
+        }
+        LinearLayout content=new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(12),dp(6),dp(12),dp(8));
+        AlertDialog picker=dialog().setView(content).create();
+        // Keep actions above the scrolling list, including with large fonts and the IME open.
+        LinearLayout bar=new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        content.addView(bar,-1,-2);
+        ImageButton close=new ImageButton(this,null,android.R.attr.borderlessButtonStyle);
+        close.setImageResource(R.drawable.library_close);
+        close.setColorFilter(appearance.ink);
+        close.setContentDescription(getString(android.R.string.cancel));
+        close.setOnClickListener(v->picker.cancel());
+        bar.addView(close,dp(48),dp(48));
+        TextView count=new TextView(this);
+        count.setTextSize(16);
+        themedText(count,INK,Typeface.BOLD);
+        count.setText(getString(title,selected.size()));
+        bar.addView(count,new LinearLayout.LayoutParams(0,-2,1));
+        Button done=new Button(this,null,android.R.attr.borderlessButtonStyle);
+        done.setText(R.string.done);
+        done.setAllCaps(false);
+        done.setMinHeight(dp(48));
+        done.setTextSize(15);
+        themedText(done,GREEN,Typeface.BOLD);
+        done.setOnClickListener(v->{picker.dismiss();apply.run();});
+        bar.addView(done,-2,-2);
+        LinearLayout search=new LinearLayout(this);
+        search.setGravity(Gravity.CENTER_VERTICAL);
+        content.addView(search,-1,-2);
+        CheckBox all=choice();
+        if(title==R.string.zip_file_count)search.addView(all,dp(48),dp(48));
+        android.widget.EditText query=field(search,R.string.library_search_hint);
+        query.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+        if(getResources().getConfiguration().fontScale>1.3f)query.setHint(R.string.search_short);
+        android.widget.ListView list=new android.widget.ListView(this);
+        if(title==R.string.sync_exclude_count){
+            TextView hint=new TextView(this);
+            themedText(hint,MUTED,Typeface.NORMAL);
+            hint.setTextSize(14);
+            hint.setText(R.string.sync_exclude_hint);
+            hint.setPadding(dp(4),dp(6),dp(4),dp(12));
+            list.addHeaderView(hint,null,false);
+        }
+        content.addView(list,new LinearLayout.LayoutParams(-1,0,1));
+        TextView empty=new TextView(this);
+        themedText(empty,MUTED,Typeface.NORMAL);
+        empty.setText(R.string.no_books_found);
+        empty.setGravity(Gravity.CENTER);
+        content.addView(empty,new LinearLayout.LayoutParams(-1,dp(56)));
+        list.setEmptyView(empty);
+        List<Book> shown=new ArrayList<>(books);
+        android.widget.BaseAdapter adapter=new android.widget.BaseAdapter(){
+            public int getCount(){return shown.size();}
+            public Book getItem(int i){return shown.get(i);}
+            public long getItemId(int i){return i;}
+            public View getView(int i,View recycled,android.view.ViewGroup parent){
+                CheckBox box=recycled instanceof CheckBox?(CheckBox)recycled:choice();
+                Book b=getItem(i);
+                String id=b.readerId();
+                String detail=names.get(b.displayTitle())>1?b.identity:b.author;
+                String label=b.displayTitle()+", "+b.type();
+                SpannableString line=new SpannableString(detail.isEmpty()?label:label+"\n"+detail);
+                if(!detail.isEmpty()){
+                    line.setSpan(new RelativeSizeSpan(.84f),label.length()+1,line.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    line.setSpan(new ForegroundColorSpan(appearance.muted),label.length()+1,line.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                }
+                box.setText(line);
+                box.setOnCheckedChangeListener(null);
+                box.setChecked(selected.contains(id));
+                box.setOnCheckedChangeListener((v,on)->{
+                    if(on)selected.add(id);else selected.remove(id);
+                    count.setText(getString(title,selected.size()));
+                    if(title==R.string.zip_file_count)notifyDataSetChanged();
+                });
+                return box;
+            }
+        };
+        list.setAdapter(adapter);
+        query.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void afterTextChanged(android.text.Editable s){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){
+                String term=s.toString().trim().toLowerCase(java.util.Locale.ROOT);
+                shown.clear();
+                for(Book b:books)if((b.displayTitle()+" "+b.author+" "+b.name).toLowerCase(java.util.Locale.ROOT).contains(term))shown.add(b);
+                adapter.notifyDataSetChanged();
+                list.setSelection(term.isEmpty()?0:list.getHeaderViewsCount());
+            }
+        });
+        picker.show();
+        picker.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        if(title==R.string.zip_file_count){
+            Runnable refresh=()->{
+                done.setEnabled(!selected.isEmpty());
+                done.setAlpha(done.isEnabled()?1f:.45f);
+                all.setEnabled(!shown.isEmpty());
+                all.setChecked(!shown.isEmpty()&&shown.stream().allMatch(b->selected.contains(b.readerId())));
+                int action=query.length()==0?(all.isChecked()?R.string.unselect_all:R.string.select_all):
+                    (all.isChecked()?R.string.clear_matches:R.string.select_matches);
+                all.setContentDescription(getString(action));
+                all.setTooltipText(getString(action));
+            };
+            adapter.registerDataSetObserver(new android.database.DataSetObserver(){
+                @Override public void onChanged(){refresh.run();}
+            });
+            all.setOnClickListener(v->{
+                boolean clear=!all.isChecked();
+                for(Book file:shown){
+                    if(clear)selected.remove(file.readerId());
+                    else selected.add(file.readerId());
+                }
+                count.setText(getString(title,selected.size()));
+                adapter.notifyDataSetChanged();
+            });
+            refresh.run();
+        }
+    }
+
+    private android.widget.EditText field(LinearLayout parent,int hint){
         android.widget.EditText input=new android.widget.EditText(this);
         input.setSingleLine(true);
         input.setSaveEnabled(false);
         input.setHint(hint);
-        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|(secret?
-            android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD:android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS));
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
         input.setMinHeight(dp(52));
         input.setTextSize(16);
         themedText(input,INK,Typeface.NORMAL);
@@ -156,32 +604,8 @@ public final class LibraryTransferActivity extends Surface {
             input.setHintTextColor(a.muted);
             input.setBackgroundTintList(ColorStateList.valueOf(a.accent));
         });
-        pane.addView(input,new LinearLayout.LayoutParams(-1,-2));
+        parent.addView(input,new LinearLayout.LayoutParams(-1,-2));
         return input;
-    }
-
-    private void connect(boolean yandex){
-        heading(yandex?R.string.sync_yandex:R.string.sync_google);
-        text(getString(yandex?R.string.sync_yandex_info:R.string.sync_google_info));
-        text(getString(R.string.sync_privacy));
-        if(!yandex){
-            button(R.string.sync_connect,()->syncNow(CloudSync.GOOGLE,null,null));
-            return;
-        }
-        android.widget.EditText login=field(R.string.sync_login,false);
-        android.widget.EditText password=field(R.string.sync_password,true);
-        button(R.string.sync_connect,()->{
-            String name=login.getText().toString().trim();
-            String secret=password.getText().toString().trim();
-            if(name.isEmpty()||name.contains(":")){login.requestFocus();return;}
-            if(secret.isEmpty()){password.requestFocus();return;}
-            password.setText("");
-            syncNow(CloudSync.YANDEX,name,secret);
-        });
-        button(R.string.sync_create_password,()->{
-            try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://id.yandex.ru/security/app-passwords")));}
-            catch(android.content.ActivityNotFoundException e){alert(R.string.sync_network);}
-        });
     }
 
     private boolean syncing(){return !isDestroyed()&&!isFinishing()&&page==R.string.sync_running;}
@@ -191,6 +615,13 @@ public final class LibraryTransferActivity extends Surface {
             cloud();
             if(error!=0&&error!=R.string.sync_conflict&&!CloudSync.prefs(LibraryTransferActivity.this).contains(CloudSync.TYPE))
                 alert(error);
+        }
+        public void approveTransfer(Runnable approved){
+            if(!syncing())return;
+            dialog().setTitle(R.string.sync_change_account).setMessage(R.string.sync_transfer_warning)
+                .setNegativeButton(android.R.string.cancel,(d,w)->cloud())
+                .setOnCancelListener(d->cloud())
+                .setPositiveButton(R.string.sync_transfer_confirm,(d,w)->approved.run()).show();
         }
         public void authorize(android.app.PendingIntent intent){
             try{startIntentSenderForResult(intent.getIntentSender(),GOOGLE_AUTH,null,0,0,0);}
@@ -202,9 +633,9 @@ public final class LibraryTransferActivity extends Surface {
         }
     };
 
-    private void syncNow(String provider,String login,String password){
+    private void syncNow(){
         busy(R.string.sync_running,false);
-        CloudSync.start(this,provider,login,password,this::syncing,syncListener);
+        CloudSync.start(this,this::syncing,syncListener);
     }
 
     private void compare(JSONArray conflicts,int index,JSONObject answers,Consumer<String> resolve){
@@ -216,14 +647,30 @@ public final class LibraryTransferActivity extends Surface {
         JSONObject conflict=conflicts.optJSONObject(index);
         JSONArray values=conflict.optJSONArray("values");
         String[] options=new String[values.length()];
-        String title=conflict.optString("digest").substring(0,8);
+        String kind=conflict.optString("kind");
+        String title=CloudData.WORDS.equals(kind)?getString(R.string.sync_words):
+            CloudData.SHELVES.equals(kind)?conflict.optString("key").substring(65):getString(R.string.sync_title);
         for(int i=0;i<options.length;i++){
             JSONObject value=values.optJSONObject(i);
             String summary=getString(R.string.sync_deleted);
             if(value!=null){
                 if(!value.optString("bookTitle").isEmpty())title=value.optString("bookTitle");
-                if(conflict.optBoolean("position"))summary=getString(R.string.sync_place)+"  "+
-                    (value.isNull("progress")?getString(R.string.sync_section,value.optInt("index")+1):value.optInt("progress")+"%");
+                if(CloudData.WORDS.equals(kind)){
+                    title=value.optString("word");
+                    StringBuilder card=new StringBuilder(value.optString("meaning"));
+                    JSONArray examples=value.optJSONArray("examples");
+                    if(examples!=null&&examples.length()>0){
+                        JSONObject sample=examples.optJSONObject(examples.length()-1);
+                        if(sample!=null)card.append("\n").append(sample.optString("book")).append("\n").append(sample.optString("example"));
+                    }
+                    summary=card.toString().trim();
+                    if(summary.isEmpty())summary=title;
+                    if(summary.length()>220)summary=summary.substring(0,220)+"…";
+                }else if(CloudData.SHELVES.equals(kind))summary=getString(R.string.sync_in_shelf);
+                else if(conflict.optBoolean("position")){
+                    summary=getString(R.string.sync_section,value.optInt("index")+1);
+                    if(!value.isNull("progress"))summary=value.optInt("progress")+"%, "+summary;
+                }
                 else {
                     summary=(value.optString("note","")+" "+value.optString("quote","")).trim();
                     if(summary.length()>120)summary=summary.substring(0,120)+"…";
@@ -232,7 +679,28 @@ public final class LibraryTransferActivity extends Surface {
                     if(summary.trim().isEmpty())summary=getString(R.string.sync_section,value.optJSONObject("position").optInt("index")+1);
                 }
             }
-            options[i]=getString(i==conflict.optInt("local")?R.string.sync_local:R.string.sync_remote)+"\n"+summary;
+            boolean here=i==conflict.optInt("local");
+            String source=getString(here?R.string.sync_local:R.string.sync_remote);
+            JSONArray origins=conflict.optJSONArray("origins");
+            JSONObject origin=origins==null?null:origins.optJSONObject(i);
+            if(origin!=null){
+                String label=origin.optString("label").replaceAll("[\\p{Cntrl}]"," ").trim();
+                if(!here&&!label.isEmpty()){
+                    source=label;
+                    for(int j=0;j<origins.length();j++){
+                        JSONObject other=origins.optJSONObject(j);
+                        if(j!=i&&j!=conflict.optInt("local")&&other!=null&&label.equals(other.optString("label"))
+                                &&origin.optString("device").matches("[a-f0-9]{4}")){
+                            source+=", "+origin.optString("device");
+                            break;
+                        }
+                    }
+                }
+                long stamp=origin.optLong("time");
+                if(stamp>0)source+=", "+java.text.DateFormat.getDateTimeInstance(
+                    java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(new java.util.Date(stamp));
+            }
+            options[i]=source+"\n"+summary;
         }
         dialog().setTitle(title+"  ("+(index+1)+"/"+conflicts.length()+")")
             .setItems(options,(dialog,which)->{
@@ -242,11 +710,18 @@ public final class LibraryTransferActivity extends Surface {
             }).setNegativeButton(android.R.string.cancel,null).show();
     }
 
-    private void chooseExport() {
+    private int defaultSections(){
+        return current!=null||initialSelection!=null?LibraryTransfer.BOOK_SECTIONS:LibraryTransfer.BOOK_SECTIONS|LibraryTransfer.SETTINGS;
+    }
+
+    private void chooseExport(){chooseExport(defaultSections());}
+
+    private void chooseExport(int initialMask) {
         heading(R.string.transfer_create);
         exportScope=null;
+        Button preset=initialSelection==null?link(R.string.transfer_scope,R.drawable.library_settings,null):null;
         Button selected=current==null?button(R.string.transfer_whole_library,null):null;
-        if(selected==null)text(entry.isEmpty()?current.displayTitle():entry);
+        if(selected==null)text(currentTitle());
         else {
             selected.setText(exportLabel());
             selected.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
@@ -258,12 +733,27 @@ public final class LibraryTransferActivity extends Surface {
             selected.setEnabled(false);
         }
         if(rarContainer)text(getString(R.string.transfer_rar_archive));
-        int defaults=current!=null?LibraryTransfer.BOOK_SECTIONS:LibraryTransfer.BOOK_SECTIONS|LibraryTransfer.SETTINGS;
-        CheckBox[] sections=sectionChoices(LibraryTransfer.ALL,defaults);
+        int defaults=defaultSections();
+        CheckBox[] sections=sectionChoices(LibraryTransfer.ALL,initialMask);
+        if(preset!=null)preset.setOnClickListener(v->{
+            int[] masks={defaults,LibraryTransfer.ALL,LibraryTransfer.SETTINGS};
+            String[] labels={getString(current==null?R.string.transfer_no_words:R.string.transfer_current_only),
+                getString(R.string.transfer_all_data),getString(R.string.transfer_settings_only)};
+            int mask=chosen(sections);
+            int checked=mask==masks[0]?0:mask==masks[1]?1:mask==masks[2]?2:-1;
+            dialog().setTitle(R.string.transfer_scope).setSingleChoiceItems(labels,checked,(d,which)->{
+                for(int i=0;i<sections.length;i++)sections[i].setChecked(LibraryTransfer.has(masks[which],SECTIONS[i]));
+                d.dismiss();
+            }).show();
+        });
         TextView privacy=text(getString(R.string.transfer_private_notes));
         Button prepare=button(R.string.transfer_prepare,()->beginExport(chosen(sections)));
         Runnable update=()->{
             int mask=chosen(sections);
+            exportMask=mask;
+            if(preset!=null)preset.setText(mask==LibraryTransfer.ALL?R.string.transfer_all_data:
+                mask==LibraryTransfer.SETTINGS?R.string.transfer_settings_only:
+                mask==defaults?(current==null?R.string.transfer_no_words:R.string.transfer_current_only):R.string.transfer_custom_data);
             boolean words=LibraryTransfer.has(mask,LibraryTransfer.VOCABULARY);
             boolean books=LibraryTransfer.has(mask,LibraryTransfer.BOOK_SECTIONS);
             privacy.setText(words?R.string.transfer_words_privacy:R.string.transfer_private_notes);
@@ -292,7 +782,6 @@ public final class LibraryTransferActivity extends Surface {
                 update.run();
             });
         }
-        if(initialSelection==null)button(R.string.transfer_settings_only,()->beginExport(LibraryTransfer.SETTINGS));
     }
 
     private String exportLabel(){
@@ -311,61 +800,15 @@ public final class LibraryTransferActivity extends Surface {
         BookEdits edits=new BookEdits(this);
         for(Book file:exportScope)books.add(edits.apply(file));
         if(books.isEmpty()){alert(R.string.no_books_found);return;}
-        Set<String> selected=selection==null?null:new LinkedHashSet<>(selection);
-        boolean[] checked=new boolean[books.size()];
-        CharSequence[] labels=new CharSequence[books.size()];
-        Map<String,Integer> titles=new HashMap<>();
-        for(Book book:books)titles.merge(book.displayTitle(),1,Integer::sum);
-        for(int i=0;i<books.size();i++){
-            Book book=books.get(i);
-            checked[i]=selected==null||selected.contains(book.identity);
-            String title=book.displayTitle();
-            String detail=book.author;
-            if(titles.get(title)>1){
-                String root=android.os.Environment.getExternalStorageDirectory().getAbsolutePath()+"/";
-                detail=book.identity.startsWith(root)?book.identity.substring(root.length()):book.name;
-            }
-            SpannableString line=new SpannableString(detail.isEmpty()?title:title+"\n"+detail);
-            if(line.length()>title.length()){
-                int start=title.length()+1;
-                line.setSpan(new RelativeSizeSpan(.84f),start,line.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                line.setSpan(new ForegroundColorSpan(appearance.muted),start,line.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            }
-            labels[i]=line;
-        }
-        AlertDialog picker=dialog().setTitle(R.string.transfer_book_list)
-            .setMultiChoiceItems(labels,checked,null)
-            .setNeutralButton(R.string.select_all,null)
-            .setNegativeButton(R.string.cancel,null)
-            .setPositiveButton(R.string.apply,(d,w)->{
-                ArrayList<String> ids=new ArrayList<>();
-                for(int i=0;i<checked.length;i++)if(checked[i])ids.add(books.get(i).identity);
-                selection=ids;
-                button.setText(exportLabel());
-            }).show();
-        Button all=picker.getButton(AlertDialog.BUTTON_NEUTRAL);
-        Runnable refresh=()->{
-            List<Book> picked=new ArrayList<>();
-            for(int i=0;i<checked.length;i++)if(checked[i])picked.add(books.get(i));
-            int count=picked.size();
-            picker.setTitle(getString(R.string.book_file_counts,LibraryActivity.distinctBooks(picked),count));
-            picker.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(count>0);
-            all.setText(count==checked.length?R.string.unselect_all:R.string.select_all);
-        };
-        picker.getListView().setOnItemClickListener((parent,view,index,id)->{
-            checked[index]=picker.getListView().isItemChecked(index);
-            refresh.run();
+        Set<String> picked=new LinkedHashSet<>();
+        for(Book file:books)if(selection==null||selection.contains(file.identity))picked.add(file.readerId());
+        pickBooks(books,picked,R.string.zip_file_count,()->{
+            Set<String> ids=new LinkedHashSet<>();
+            for(Book file:books)if(picked.contains(file.readerId()))ids.add(file.identity);
+            if(ids.isEmpty())return;
+            selection=new ArrayList<>(ids);
+            button.setText(exportLabel());
         });
-        all.setOnClickListener(v->{
-            boolean add=false;
-            for(boolean value:checked)if(!value){add=true;break;}
-            for(int i=0;i<checked.length;i++){
-                checked[i]=add;
-                picker.getListView().setItemChecked(i,add);
-            }
-            refresh.run();
-        });
-        refresh.run();
     }
 
     private void beginExport(int sections) {
@@ -389,7 +832,7 @@ public final class LibraryTransferActivity extends Surface {
     private void confirmMissing(List<Book> books,Set<String> missing,int sections) {
         List<String> names=new ArrayList<>();
         for(Book book:books)if(missing.contains(book.identity))names.add(book.displayTitle());
-        chooseExport();
+        chooseExport(sections);
         dialog().setTitle(R.string.transfer_unavailable)
             .setMessage(String.join("\n",names)).setNegativeButton(android.R.string.cancel,null)
             .setPositiveButton(R.string.transfer_continue_available,(dialog,which)->{
@@ -403,6 +846,7 @@ public final class LibraryTransferActivity extends Surface {
         int request=generation;
         Consumer<String> write=json->{
             if(!live(request))return;
+            if(json==null){fail(ReaderWeb.dataError(this,R.string.transfer_failed));return;}
             work(()->LibraryTransfer.export(this,books,entry,sections,new JSONObject(json)),file->{
                 if(exported!=null)exported.delete();
                 exported=file;
@@ -413,13 +857,33 @@ public final class LibraryTransferActivity extends Surface {
         else ReadingBackup.transferSnapshot(getApplicationContext(),write::accept);
     }
 
+    private String currentTitle(){
+        String title=getIntent().getStringExtra(TITLE);
+        if(title==null||title.trim().isEmpty())title=entry.isEmpty()?current.displayTitle():entry;
+        if(current.volume>0&&entry.isEmpty()){
+            String number=java.text.NumberFormat.getInstance(getResources().getConfiguration().getLocales().get(0)).format(current.volume);
+            title+=", "+getString(R.string.volume_number,number);
+        }
+        return title;
+    }
+
+    private void reviseExport(){
+        if(exported!=null){exported.delete();exported=null;}
+        chooseExport(exportMask);
+    }
+
     private void exportReady(int books,int sections) {
         heading(R.string.transfer_ready);
+        if(current!=null&&LibraryTransfer.has(sections,LibraryTransfer.BOOK_SECTIONS))text(currentTitle());
+        List<String> included=new ArrayList<>();
+        for(int i=0;i<SECTIONS.length;i++)if(LibraryTransfer.has(sections,SECTIONS[i]))included.add(getString(LABELS[i]));
+        text(String.join(", ",included));
         String size=android.text.format.Formatter.formatFileSize(this,exported.length());
         text(LibraryTransfer.has(sections,LibraryTransfer.BOOK_SECTIONS)?getString(R.string.transfer_ready_detail,books,size):size);
         if(LibraryTransfer.has(sections,LibraryTransfer.VOCABULARY))text(getString(R.string.transfer_words_privacy));
+        button(R.string.transfer_change_scope,this::reviseExport);
         button(R.string.transfer_save,()->pick(PICK_EXPORT));
-        button(R.string.share_file,()->{
+        Button share=button(R.string.share_file,()->{
             File source=exported;
             busy(R.string.transfer_working,false);
             work(()->BookShare.shareTransfer(this,source),transfer->{
@@ -428,6 +892,14 @@ public final class LibraryTransferActivity extends Surface {
                 home();
             });
         });
+        share.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        android.graphics.drawable.Drawable icon=getDrawable(R.drawable.library_share).mutate();
+        icon.setTint(appearance.accent);
+        share.setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,icon,null);
+        share.setCompoundDrawablePadding(dp(8));
+        LinearLayout.LayoutParams box=new LinearLayout.LayoutParams(-2,-2);
+        box.gravity=Gravity.END;
+        share.setLayoutParams(box);
     }
 
     private void pick(int request) {
@@ -609,6 +1081,7 @@ public final class LibraryTransferActivity extends Surface {
         int request=generation;
         ReadingBackup.transferSnapshot(getApplicationContext(),json->{
             if(!live(request))return;
+            if(json==null){fail(ReaderWeb.dataError(this,R.string.transfer_failed));return;}
             work(()->{
                 JSONObject snapshot=new JSONObject(json);
                 ReadingProfile profile=backup.legacy || LibraryTransfer.has(sections,LibraryTransfer.SETTINGS)?
@@ -706,28 +1179,33 @@ public final class LibraryTransferActivity extends Surface {
     }
 
     private void heading(int title) {
+        // Preserve the settings position across option changes and local file scans.
+        if(page==R.string.sync_title)cloudOffset=scroll.getScrollY();
+        else if(page!=R.string.sync_hashing&&page!=R.string.catalog_storage)cloudOffset=0;
         page=title;
         pane.removeAllViews();
         scroll.scrollTo(0,0);
-        LinearLayout bar=new LinearLayout(this);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(0,0,0,dp(14));
-        ImageButton back=new ImageButton(this);
-        back.setImageResource(R.drawable.library_back);
-        back.setContentDescription(getString(R.string.back_to_library_settings));
-        back.setOnClickListener(v->onBackPressed());
+        if(title==R.string.sync_title&&cloudOffset>0&&!CloudSync.active()){
+            int offset=cloudOffset;
+            scroll.post(()->{if(page==title)scroll.scrollTo(0,offset);});
+        }
+        bar.removeAllViews();
+        TextView back=new TextView(this);
+        back.setText("‹");
+        back.setTextSize(32);
+        back.setGravity(Gravity.CENTER);
+        themedText(back,INK,Typeface.NORMAL);
+        back.setContentDescription(getString(R.string.net_back));
+        back.setOnClickListener(v->navigateBack());
         back.setVisibility(applying||title==R.string.transfer_working?View.GONE:View.VISIBLE);
-        bindAppearance(back,a->{
-            back.setImageTintList(ColorStateList.valueOf(a.ink));
-            back.setBackground(new RippleDrawable(ColorStateList.valueOf(a.pressed),null,null));
-        });
-        bar.addView(back,new LinearLayout.LayoutParams(dp(44),dp(48)));
+        bindAppearance(back,a->back.setBackground(new RippleDrawable(ColorStateList.valueOf(a.pressed),null,null)));
+        bar.addView(back,new LinearLayout.LayoutParams(dp(52),dp(56)));
         TextView heading=new TextView(this);
-        heading.setText(title);heading.setTextSize(22);
+        heading.setText(title);heading.setTextSize(21);
+        heading.setPaddingRelative(back.getVisibility()==View.GONE?dp(18):0,dp(6),dp(12),dp(6));
         themedText(heading,INK,Typeface.BOLD);
         if(Build.VERSION.SDK_INT>=28)heading.setAccessibilityHeading(true);
         bar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
-        pane.addView(bar,new LinearLayout.LayoutParams(-1,-2));
     }
 
     private TextView text(String value) {
@@ -744,25 +1222,27 @@ public final class LibraryTransferActivity extends Surface {
         Button button=new Button(this);
         button.setText(label);
         button.setAllCaps(false);
-        button.setMinHeight(dp(52));
+        button.setMinHeight(dp(48));
         button.setTextSize(16);
         button.setBackgroundTintList(null);
         button.setStateListAnimator(null);
-        boolean primary=label==R.string.sync_connect||label==R.string.sync_now||label==R.string.sync_review||
+        boolean primary=label==R.string.sync_try_again||label==R.string.sync_connect||label==R.string.sync_now||label==R.string.sync_review||
             label==R.string.transfer_prepare||label==R.string.transfer_save||
-            label==R.string.transfer_apply||label==R.string.transfer_create||label==R.string.done;
+            label==R.string.transfer_apply||label==R.string.done;
+        button.setGravity((primary?Gravity.CENTER_HORIZONTAL:Gravity.START)|Gravity.CENTER_VERTICAL);
         bindAppearance(button,a->{
             GradientDrawable shape=new GradientDrawable();
             shape.setCornerRadius(dp(12));
-            shape.setColor(primary?a.accent:a.control);
+            shape.setColor(primary?a.accent:android.graphics.Color.TRANSPARENT);
             button.setBackground(new RippleDrawable(ColorStateList.valueOf(a.pressed),shape,null));
             button.setTextColor(primary?a.paper:a.ink);
             button.setTypeface(a.typeface,primary?Typeface.BOLD:Typeface.NORMAL);
-            button.setPadding(dp(14),dp(12),dp(14),dp(12));
+            button.setPaddingRelative(dp(primary?18:4),dp(7),dp(primary?18:4),dp(7));
         });
         if(action!=null)button.setOnClickListener(view->action.run());
-        LinearLayout.LayoutParams box=new LinearLayout.LayoutParams(-1,-2);
-        box.topMargin=dp(10);
+        LinearLayout.LayoutParams box=new LinearLayout.LayoutParams(primary?-2:-1,-2);
+        box.gravity=Gravity.END;
+        box.topMargin=primary?dp(10):0;
         pane.addView(button,box);
         return button;
     }
@@ -772,7 +1252,18 @@ public final class LibraryTransferActivity extends Surface {
         ProgressBar progress=new ProgressBar(this);
         bindAppearance(progress,a->progress.setIndeterminateTintList(ColorStateList.valueOf(a.accent)));
         pane.addView(progress,new LinearLayout.LayoutParams(-1,dp(52)));
-        if(cancelable)button(android.R.string.cancel,()->{cancel();home();});
+        if(title==R.string.sync_running){
+            int current=generation;
+            TextView detail=text("");
+            pane.postDelayed(new Runnable(){
+                public void run(){
+                    if(!live(current)||!syncing())return;
+                    detail.setText(CloudSync.sending>0?CloudSync.progress(LibraryTransferActivity.this):"");
+                    pane.postDelayed(this,500);
+                }
+            },500);
+        }
+        if(cancelable)button(android.R.string.cancel,()->{cancel();if(title==R.string.sync_hashing)cloud();else home();});
     }
 
     private <T> void work(Callable<T> action,Consumer<T> success) {
@@ -801,10 +1292,12 @@ public final class LibraryTransferActivity extends Surface {
         dialog().setMessage(message).setPositiveButton(android.R.string.ok,null).show();
     }
 
-    private void fail() {
+    private void fail() {fail(R.string.transfer_failed);}
+
+    private void fail(int message) {
         applying=false;
         home();
-        alert(R.string.transfer_failed);
+        alert(message);
     }
 
     private void clearPreview() {
@@ -818,16 +1311,23 @@ public final class LibraryTransferActivity extends Surface {
         if(job!=null)job.cancel(true);
     }
 
-    @Override public void onBackPressed() {
+    // The API 33+ callback is registered in onCreate. Older Android calls this override.
+    @android.annotation.SuppressLint("GestureBackNavigation")
+    @Override public void onBackPressed(){navigateBack();}
+
+    private void navigateBack(){
         if(applying)return;
-        if(page==R.string.sync_google||page==R.string.sync_yandex){cloud();return;}
+        if(page==R.string.sync_hashing){cancel();cloud();return;}
+        if(page==R.string.catalog_storage){cloud();return;}
         if(page==R.string.sync_title||page==R.string.sync_running){home();return;}
+        if(page==R.string.transfer_ready){reviseExport();return;}
         if(initialSelection!=null&&page==R.string.transfer_create)finish();
-        else if(page==R.string.transfer_create||page==R.string.transfer_restore||page==R.string.transfer_ready)home();
-        else super.onBackPressed();
+        else if(page==R.string.transfer_create||page==R.string.transfer_restore)home();
+        else finish();
     }
 
     @Override public void onDestroy() {
+        cloudDownloads.cancel();
         cancel();
         worker.shutdownNow();
         clearPreview();

@@ -1,7 +1,0 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ru.readex.ocr">
-    <application android:allowBackup="false" android:label="Tapex OCR" android:extractNativeLibs="true"
-        android:icon="@mipmap/pochitay_bookshelf" android:usesCleartextTraffic="false">
-        <provider android:name=".OcrProvider" android:authorities="ru.readex.ocr.pages"
-            android:exported="true" android:grantUriPermissions="false"/>
-    </application>
-</manifest>

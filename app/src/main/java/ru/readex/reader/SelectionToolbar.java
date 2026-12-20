@@ -133,6 +133,15 @@ final class SelectionToolbar {
         menu.setClipToOutline(true);
         if(rows.getChildCount()>0){
             ScrollView list=new ScrollView(host);
+            list.setVerticalScrollBarEnabled(true);
+            list.setScrollbarFadingEnabled(false);
+            if(android.os.Build.VERSION.SDK_INT>=29){
+                android.graphics.drawable.GradientDrawable thumb=new android.graphics.drawable.GradientDrawable();
+                thumb.setColor(0x99ffffff);
+                thumb.setCornerRadius(host.dp(2));
+                thumb.setSize(host.dp(3),host.dp(20));
+                list.setVerticalScrollbarThumbDrawable(thumb);
+            }
             list.addView(rows,-1,-2);
             menu.addView(list,new LinearLayout.LayoutParams(-1,-2,1));
             divider(menu);
@@ -140,12 +149,25 @@ final class SelectionToolbar {
         TextActions.Item settings=new TextActions.Item("settings",host.getString(R.string.selection_settings),
             R.drawable.library_settings,null);
         menu.addView(menuRow(settings,()->host.openReadingSettings(true)),new LinearLayout.LayoutParams(-1,-2));
-        int width=Math.min(host.dp(272),web.getWidth()-2*gap);
+        int width=Math.min(host.dp(242),web.getWidth()-2*gap);
         int above=Math.round(bar.getY())-minY-gap,below=maxY-Math.round(bar.getY())-gap;
-        int room=Math.max(host.dp(48),Math.max(above,below));
+        // Keep the selected text and the book visible even with many installed apps.
+        int limit=Math.min(host.dp(278),Math.round(web.getHeight()*.40f));
+        int room=Math.max(host.dp(96),Math.min(Math.max(above,below),limit));
         menu.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(room,View.MeasureSpec.AT_MOST));
         int height=menu.getMeasuredHeight();
+        if(rows.getChildCount()>0){
+            // Account for wrapped labels and font scaling before clipping the scroll area.
+            int viewport=menu.getChildAt(0).getMeasuredHeight();
+            int fit=2*gap;
+            for(int i=0;i<rows.getChildCount();i++){
+                int itemHeight=rows.getChildAt(i).getMeasuredHeight();
+                if(fit+itemHeight>viewport)break;
+                fit+=itemHeight;
+            }
+            if(fit>2*gap&&fit<viewport)height-=viewport-fit;
+        }
         int[] point=new int[2];
         anchor.getLocationInWindow(point);
         int x=point[0]+anchor.getWidth()-width;
@@ -155,7 +177,9 @@ final class SelectionToolbar {
         popup.setElevation(host.dp(6));
         popup.setOutsideTouchable(true);
         popup.setOnDismissListener(()->popup=null);
-        popup.showAtLocation(root,Gravity.TOP|Gravity.LEFT,Math.max(gap,x),y);
+        int left=Math.max(gap,x);
+        int start=root.getLayoutDirection()==View.LAYOUT_DIRECTION_RTL?root.getWidth()-left-width:left;
+        popup.showAtLocation(root,Gravity.TOP|Gravity.START,Math.max(gap,start),y);
     }
 
     private void build(){
@@ -169,9 +193,13 @@ final class SelectionToolbar {
         grip.setColorFilter(0x99ffffff);
         grip.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         grip.setPadding(host.dp(6),0,0,0);
-        grip.setClickable(true);
-        grip.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        bar.addView(grip,new LinearLayout.LayoutParams(host.dp(28),-1));
+        grip.setContentDescription(host.getString(R.string.selection_move));
+        grip.setOnClickListener(v->{
+            if(bar==null)return;
+            moved=true;
+            bar.setY(bar.getY()<(minY+maxY)/2f?maxY:minY);
+        });
+        bar.addView(grip,new LinearLayout.LayoutParams(host.dp(48),-1));
         buttons=new LinearLayout(host);
         strip=new HorizontalScrollView(host);
         strip.setHorizontalScrollBarEnabled(false);
@@ -223,7 +251,7 @@ final class SelectionToolbar {
         int y=Math.round(number(uri,"y",0)*scale);
         int height=host.dp(48);
         int count=buttons.getChildCount()+1;
-        int grip=host.dp(28),available=web.getWidth()-host.dp(12)-grip;
+        int grip=host.dp(48),available=web.getWidth()-host.dp(12)-grip;
         int cell=Math.max(host.dp(42),Math.min(host.dp(48),available/Math.max(1,Math.min(count,6))));
         int padding=(cell-host.dp(24))/2;
         for(int i=0;i<count;i++){
@@ -254,8 +282,9 @@ final class SelectionToolbar {
     }
     private void perform(TextActions.Item item){
         int token=generation;
-        if(TextActions.BOOKMARK.equals(item.id)){
-            web.evaluateJavascript("globalThis.saveSelectedPassage?.()",result->{
+        if(TextActions.BOOKMARK.equals(item.id)||TextActions.NOTE.equals(item.id)){
+            String action=TextActions.NOTE.equals(item.id)?"startPassageNote":"saveSelectedPassage";
+            web.evaluateJavascript("globalThis."+action+"?.()",result->{
                 if(!"true".equals(result))Toast.makeText(host,R.string.quote_bookmark_failed,Toast.LENGTH_SHORT).show();
             });
             return;

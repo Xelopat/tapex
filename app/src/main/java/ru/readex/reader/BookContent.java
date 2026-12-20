@@ -56,12 +56,20 @@ final class BookContent {
         return digest;
     }
 
-    private static String fileStamp(String path){
+    static String fileStamp(String path){
         try{
             StructStat file=Os.stat(path);
-            return file.st_dev+":"+file.st_ino+":"+file.st_size+":"+file.st_mtim.tv_sec+":"+file.st_mtim.tv_nsec+":"+
+            String identity=file.st_dev+":"+file.st_ino+":"+file.st_size+":";
+            if(Build.VERSION.SDK_INT<27){
+                // Oreo 8.0 has only second-resolution stat fields. Keep the inode
+                // and check the filesystem mtime too. Never cache hashes on API 26.
+                java.nio.file.attribute.FileTime modified=java.nio.file.Files.getLastModifiedTime(
+                    java.nio.file.Paths.get(path),java.nio.file.LinkOption.NOFOLLOW_LINKS);
+                return identity+file.st_mtime+":"+file.st_ctime+":"+modified;
+            }
+            return identity+file.st_mtim.tv_sec+":"+file.st_mtim.tv_nsec+":"+
                 file.st_ctim.tv_sec+":"+file.st_ctim.tv_nsec;
-        }catch(ErrnoException unavailable){return null;}
+        }catch(ErrnoException|IOException|SecurityException unavailable){return null;}
     }
 
     static Fingerprint read(InputStream input, OutputStream output, long limit) throws IOException {

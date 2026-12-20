@@ -36,6 +36,7 @@ final class CoverLoader {
 
     private static String key(Book book,CatalogRules rules){
         String key=book.location+"\n"+book.modified+":"+book.size;
+        if(book instanceof CloudLibrary.Remote)return key+":"+((CloudLibrary.Remote)book).preview;
         if(Book.extension(book.name).equals("zip"))key+="\n"+rules.extensions;
         return key;
     }
@@ -76,7 +77,8 @@ final class CoverLoader {
             Result result=new Result(BookCovers.load(context,book,rules));
             main.post(()->{
                 if(closed)return;
-                cache.put(identity,result);
+                // Android may evict a cloud thumbnail while the library is open.
+                if(result.bitmap!=null||!(book instanceof CloudLibrary.Remote))cache.put(identity,result);
                 List<WeakReference<ImageView>> views=pending.remove(identity);
                 if(views==null)return;
                 for(WeakReference<ImageView> reference:views){

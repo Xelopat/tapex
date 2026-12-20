@@ -15,7 +15,7 @@ import org.json.JSONException;
 
 /** Event-driven. Keep the last reading target even if a scan drops its old path. */
 public final class ContinueWidget extends AppWidgetProvider {
-    private static final String OPEN="ru.readex.reader.CONTINUE", TOGGLE="ru.readex.reader.WIDGET_PRIVACY";
+    private static final String OPEN=BuildConfig.APPLICATION_ID+".CONTINUE", TOGGLE=BuildConfig.APPLICATION_ID+".WIDGET_PRIVACY";
     private static final String LAST="last", ACTIVE="active", HIDDEN="hidden.";
     private static final int FLAGS=PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT;
 

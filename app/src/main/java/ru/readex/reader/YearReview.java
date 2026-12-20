@@ -149,7 +149,7 @@ final class YearReview {
         card=new YearCard(host);
         GradientDrawable shape=new GradientDrawable();shape.setColor(host.appearance.paper);shape.setCornerRadius(host.dp(10));
         card.setBackground(shape);card.setClipToOutline(true);
-        body.addView(card.preview(host),1,new LinearLayout.LayoutParams(-1,-2));
+        body.addView(card.preview(host,true),1,new LinearLayout.LayoutParams(-1,-2));
         if(totals.size()>1){previous.setVisibility(View.VISIBLE);next.setVisibility(View.VISIBLE);}
         message.setVisibility(View.GONE);
         carousel=new YearBooks(host);

@@ -4,23 +4,7 @@ import test from 'node:test'
 // Only the ordered text walker and element positions are needed for batch boundaries.
 globalThis.NodeFilter={SHOW_ELEMENT:1,SHOW_TEXT:4,SHOW_CDATA_SECTION:8}
 globalThis.Node={ELEMENT_NODE:1,DOCUMENT_POSITION_FOLLOWING:4}
-const {prepareSpeech,speechSample,speechRange,createSpeechScroll,createSpeechFollow,speechWindow}=await import('../../app/src/main/assets/reader-speech.js')
-
-test('OCR preparation waits after two pages ahead, skips gaps and releases on stop',async()=>{
-    const stop=new AbortController(),ahead=speechWindow(stop.signal)
-    for(const i of [1,1,2,4])ahead.sent(i)
-    let ready=false
-    const wait=ahead.ready().then(()=>{ready=true})
-    ahead.advance(1)
-    await Promise.resolve()
-    assert.equal(ready,false)
-    ahead.advance(2)
-    await wait
-    ahead.sent(7)
-    const pending=ahead.ready()
-    stop.abort()
-    await pending
-})
+const {prepareSpeech,speechSample,speechRange,createSpeechScroll,createSpeechFollow}=await import('../../app/src/main/assets/reader-speech.js')
 
 test('voice preview uses a bounded excerpt from the current position without moving the reader',()=>{
     const doc=documentWith('Earlier text.','Skip this. Chapter two.','The lights went out and the sky filled with stars.')

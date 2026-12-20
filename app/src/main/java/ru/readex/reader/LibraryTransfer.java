@@ -55,11 +55,15 @@ final class LibraryTransfer {
         return context.getSharedPreferences("library-transfer",Context.MODE_PRIVATE).getLong("revision",0);
     }
 
-    private static void changed(Context context) {
+    static void changed(Context context) {
         context.getSharedPreferences("library-transfer",Context.MODE_PRIVATE).edit().putLong("revision",revision(context)+1).apply();
     }
 
     private static File directory(Context context) { return new File(context.getFilesDir(), "transferred-books"); }
+
+    static boolean isStored(Context context,Book book){
+        return book.location.contains("/transferred-books/")&&book.location.startsWith(directory(context).getAbsolutePath()+"/");
+    }
 
     // A copy key is only a tie-breaker after the payload hash has matched.
     // Never put source paths in a portable backup or use them as destination paths.
@@ -102,15 +106,19 @@ final class LibraryTransfer {
         SharedPreferences library = context.getSharedPreferences(LibraryActivity.PREFERENCES, Context.MODE_PRIVATE);
         Set<Uri> grants = BookTreeSources.readGrants(context.getContentResolver());
         JSONArray opened = new JSONArray(library.getString("opened", "[]"));
+        List<Book> recent=new ArrayList<>();
         for (int i = 0; i < opened.length(); i++) {
             Book book = Book.read(opened.getJSONArray(i));
             // The picker and a folder scan may expose the same file via different URIs.
             // Keep the readable URI used by the reader, which owns its local records.
             boolean readable = book.isDocument() ? BookTreeSources.canRead(grants, Uri.parse(book.location))
                 : new File(book.location).canRead();
-            if (readable) books.put(book.identity, book.withIndexMetadata(books.get(book.identity)));
+            if (readable) recent.add(book);
             else books.putIfAbsent(book.identity, book);
         }
+        Map<String,Book> merged=BookIndex.combined(books.values(),recent,BookIndex.downloadPaths(context,recent));
+        books.clear();
+        books.putAll(merged);
     }
 
     static Set<String> unavailable(Context context,List<Book> books,String member) throws InterruptedIOException {
@@ -414,7 +422,7 @@ final class LibraryTransfer {
 
     private static String leaf(String name) { return name.substring(Math.max(name.lastIndexOf('/'),name.lastIndexOf('\\'))+1); }
 
-    private static String safeName(String name) throws IOException {
+    static String safeName(String name) throws IOException {
         if (!leaf(name).equals(name) || name.length()>250 || name.matches("(?s).*\\p{Cntrl}.*") ||
             !Book.FORMATS.contains(Book.extension(name))) throw new IOException("Invalid transfer book name");
         return name;
@@ -654,6 +662,7 @@ final class LibraryTransfer {
             }
             if (has(chosen,METADATA)) shelves.save();
             statuses.restoreBackup(incoming);
+            if(!created.isEmpty())CloudSyncJob.filesAdded(context);
             created.clear();
             changed(context);
         }

@@ -26,7 +26,7 @@ final class CatalogSearch {
         Source(String name,String url,boolean calibre){this.name=name;this.url=canonical(url);this.calibre=calibre;}
         boolean directSearch(){return url.equals(FANTASY)||url.equals(COOLLIB);}
         android.content.res.AssetManager assets;
-        boolean builtin(){return directSearch()||url.equals(Opds.MOSHKOV)||url.equals(Opds.GUTENBERG)||
+        boolean builtin(){return url.equals(Opds.MOSHKOV)||url.equals(Opds.GUTENBERG)||
                 url.equals(CatalogBooks.WIKI)||url.equals(CatalogBooks.TOLSTOY);}
         boolean index(){return url.equals(CatalogBooks.WIKI)||url.equals(CatalogBooks.TOLSTOY);}
         CatalogClient connection() throws MalformedURLException{

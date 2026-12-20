@@ -113,7 +113,7 @@ final class CardCatalog {
             http.setConnectTimeout(5000);
             http.setReadTimeout(8000);
             http.setRequestProperty("Accept-Encoding","identity");
-            http.setRequestProperty("User-Agent","TapexReader/0.18 (https://tapex.xelopat.ru/)");
+            http.setRequestProperty("User-Agent","TapexReader/0.18 (https://tapex-reader.ru/)");
             try{
                 if(http.getResponseCode()!=200)throw new IOException("Background not available");
                 long size=http.getContentLengthLong();

@@ -66,28 +66,28 @@ public final class ReadingSettingsActivity extends Surface {
     private static final String OPTIONS="options";
     private static final String SETTINGS_TAB="settings-section";
     static final String SELECTION_ONLY="selection-only";
-    private static final int BACKGROUND_TAB=0,TEXT_TAB=1,CONTROLS_TAB=2;
-    private static final int PICK_FONT=1,PICK_DAY_BACKGROUND=2,PICK_NIGHT_BACKGROUND=3,EXPORT_PROFILE=4,IMPORT_PROFILE=5;
+    static final String TEXT_ONLY="text-only";
+    private static final int BACKGROUND_TAB=0,TEXT_TAB=1,CONTROLS_TAB=2,HOME=3;
+    private static final int PICK_FONT=1,PICK_DAY_BACKGROUND=2,PICK_NIGHT_BACKGROUND=3;
     private enum Page {
+        STYLES(R.string.style_profiles), SPEECH(R.string.speech_settings),
         SELECTION(R.string.text_selection_title), TAPS(R.string.page_tap_zones),
         RETURN(R.string.return_to_reading_settings), VOLUME(R.string.volume_keys), REMOTE(R.string.reading_remote),
-        PEN(R.string.s_pen_controls), DISPLAY(R.string.reading_display_settings), PROGRESS(R.string.reading_progress_settings),
-        PROFILE(R.string.reading_profile_settings), THEME_SCHEDULE(R.string.theme_schedule), HELP(R.string.help);
+        PEN(R.string.s_pen_controls), DISPLAY(R.string.reader_display),
+        THEME_SCHEDULE(R.string.theme_schedule), HELP(R.string.help);
         final int title;
         Page(int title){this.title=title;}
     }
     private JSONObject settings,defaults,catalog;
     private ReadingStyles styles;
     private String styleKey;
-    private ImageButton styleButton;
-
-    private SpeechPreview speechPreview;
-    private android.app.AlertDialog speechDialog;
+    private SpeechSettings.Page speechPage;
+    private Runnable resumeBook;
     private LinearLayout list;
-    private LinearLayout tabs,sections,previewPanel,detail;
+    private LinearLayout sections,previewPanel,detail;
     private FrameLayout screen;
     private ScrollView scroll;
-    private final int[] tabScroll=new int[3];
+    private final int[] tabScroll=new int[4];
     private int selectedSection;
     private boolean typography,scrollable;
     private Page page;
@@ -107,9 +107,10 @@ public final class ReadingSettingsActivity extends Surface {
     private TextView scheduleSummary;
     private LinearLayout scheduleTimes;
     private Switch volumeHold;
-    private TextView tapSummary,returnSummary,volumeSummary,remoteSummary,penSummary,displaySummary,progressSummary;
+    private TextView tapSummary,returnSummary,volumeSummary,remoteSummary,penSummary,displaySummary;
     private LinearLayout penSpeedRow,penSensitivityRow;
     private WebView preview;
+    private int previewRevision;
     private TapZoneEditor tapZoneEditor;
     private static final String[] REMOTE_KEYS={ReadingButtons.FORWARD_KEY,ReadingButtons.BACK_KEY};
     private static final int[] REMOTE_ACTIONS={R.string.reading_remote_forward,R.string.reading_remote_back};
@@ -125,6 +126,42 @@ public final class ReadingSettingsActivity extends Surface {
     private static final Set<String> PREVIEW_ASSETS=new HashSet<>(Arrays.asList("reading-preview.html","reading-preview.js",
         "reader-appearance.js","i18n.js","i18n/en.js","i18n/ru.js",ReadingAppearance.PALETTE,ReadingFonts.CATALOG,
         "textures/paper.png","textures/linen.png","textures/night.png"));
+
+    static void openGlobal(android.app.Activity host){
+        host.startActivity(new Intent(host,ReadingSettingsActivity.class)
+            .putExtra("global",true).putExtra("typography",true).putExtra("scrollable",true)
+            .putExtra("penScroll",OpenPenInput.isAvailable(host)));
+    }
+
+    // Build the picker from the same assets as the reader, without opening a book.
+    private JSONObject globalCatalog() throws JSONException,java.io.IOException{
+        JSONObject palette=ReadingAppearance.palette(this);
+        JSONArray themes=new JSONArray(),fonts=new JSONArray();
+        for(String mode:new String[]{"light","dark"}){
+            JSONObject group=palette.getJSONObject(mode);
+            java.util.Iterator<String> ids=group.keys();
+            while(ids.hasNext()){
+                String id=ids.next();
+                JSONArray spec=group.getJSONArray(id);
+                int name=themeName(spec.getString(0));
+                themes.put(new JSONObject().put("id",id).put("name",name==0?id:getString(name))
+                    .put("color",spec.getString(1)).put("texture",spec.optString(3)).put("dark",mode.equals("dark")));
+            }
+        }
+        int index=0;
+        int[] labels={R.string.reader_system_sans,R.string.reader_system_serif,R.string.reader_system_mono};
+        for(String id:new String[]{"sans","serif","mono"})
+            fonts.put(new JSONObject().put("id",id).put("group",id).put("name",getString(labels[index++])));
+        JSONArray downloadable=ReadingFonts.catalog(this).getJSONArray("fonts");
+        for(int i=0;i<downloadable.length();i++){
+            JSONObject row=downloadable.getJSONObject(i);
+            String id=row.getString("id");
+            JSONObject font=new JSONObject().put("id","catalog-"+id).put("name",row.getString("name")).put("group",row.getString("group"));
+            if(row.optBoolean("legacy"))font.put("legacy",id);
+            fonts.put(font);
+        }
+        return new JSONObject().put("themes",themes).put("fonts",fonts);
+    }
 
     static String savedOptions(Context context){
         return context.getSharedPreferences("reading-options",Context.MODE_PRIVATE).getString(OPTIONS,"");
@@ -143,13 +180,27 @@ public final class ReadingSettingsActivity extends Surface {
 
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);
+        resumeBook=(Runnable)getLastNonConfigurationInstance();
         String saved=state==null?getIntent().getStringExtra(OPTIONS):state.getString(OPTIONS);
         try{
-            settings=new JSONObject(saved==null?"{}":saved);
-            defaults=new JSONObject(getIntent().getStringExtra("defaults"));
-            catalog=new JSONObject(getIntent().getStringExtra("catalog"));
+            if(getIntent().getBooleanExtra("global",false)){
+                defaults=ReadingAppearance.palette(this).getJSONObject("defaults");
+                settings=new JSONObject(defaults.toString());
+                String raw=saved==null?activeOptions(this):saved;
+                JSONObject values=new JSONObject(raw.isEmpty()?"{}":raw);
+                java.util.Iterator<String> keys=values.keys();
+                while(keys.hasNext()){
+                    String key=keys.next();
+                    settings.put(key,values.get(key));
+                }
+                catalog=globalCatalog();
+            }else{
+                settings=new JSONObject(saved==null?"{}":saved);
+                defaults=new JSONObject(getIntent().getStringExtra("defaults"));
+                catalog=new JSONObject(getIntent().getStringExtra("catalog"));
+            }
         }
-        catch(JSONException e){finish();return;}
+        catch(JSONException|java.io.IOException e){android.util.Log.e("Tapex","Reading options",e);finish();return;}
         styles=new ReadingStyles(this);
         styleKey=getIntent().getStringExtra(ReadingStyles.EXTRA);
         ReadingThemeSchedule.resolve(this,settings);
@@ -164,6 +215,7 @@ public final class ReadingSettingsActivity extends Surface {
         toolbar.setMinimumHeight(dp(56));
         root.addView(toolbar,new LinearLayout.LayoutParams(-1,-2));
         back=text("‹",32,INK);
+        back.setContentDescription(getString(R.string.net_back));
         back.setGravity(Gravity.CENTER);
         back.setOnClickListener(v->navigateBack());
         toolbar.addView(back,new LinearLayout.LayoutParams(dp(52),dp(56)));
@@ -172,37 +224,12 @@ public final class ReadingSettingsActivity extends Surface {
         if(Build.VERSION.SDK_INT>=28)title.setAccessibilityHeading(true);
         title.setPaddingRelative(0,dp(6),dp(12),dp(6));
         toolbar.addView(title,new LinearLayout.LayoutParams(0,-2,1));
-        if(typography&&styleKey!=null){
-            styleButton=new ImageButton(this);
-            styleButton.setImageResource(R.drawable.reading_styles);
-            styleButton.setOnClickListener(v->new StylePicker(this,styles,styleKey,settings,this::styleChanged).show());
-            styleButton.setPadding(0,0,0,0);
-            styleButton.setStateListAnimator(null);
-            bindAppearance(styleButton,a->{
-                boolean local=styles.local(styleKey);
-                String label=getString(local?R.string.style_local_label:R.string.style_profiles);
-                styleButton.setContentDescription(label);
-                styleButton.setTooltipText(label);
-                styleButton.setImageTintList(ColorStateList.valueOf(local?a.accent:a.ink));
-                GradientDrawable shape=new GradientDrawable();
-                shape.setCornerRadius(dp(12));
-                shape.setColor(local?a.control:Color.TRANSPARENT);
-                styleButton.setBackground(new RippleDrawable(ColorStateList.valueOf(a.pressed),shape,null));
-            });
-            LinearLayout.LayoutParams icon=new LinearLayout.LayoutParams(dp(46),dp(46));
-            icon.setMarginEnd(dp(10));
-            toolbar.addView(styleButton,icon);
-        }
-
-        tabs=new LinearLayout(this);
-        tabs.setPadding(dp(10),dp(2),dp(10),dp(4));
-        root.addView(tabs,new LinearLayout.LayoutParams(-1,-2));
         boolean compact=getResources().getConfiguration().screenHeightDp<420;
         if(typography){
             previewPanel=new LinearLayout(this);
             previewPanel.setOrientation(LinearLayout.VERTICAL);
             if(!compact)root.addView(previewPanel,new LinearLayout.LayoutParams(-1,-2));
-            addPreview(previewPanel);
+            addPreview(previewPanel,compact);
         }
         scroll=new ScrollView(this);
         scroll.setFillViewport(true);
@@ -221,27 +248,13 @@ public final class ReadingSettingsActivity extends Surface {
         addBackgroundTab();
         addTextTab();
         addControlsTab();
-        int visibleTabs=0;
-        float widest=0;
-        for(int i=0;i<tabs.getChildCount();i++){
-            TextView tab=(TextView)tabs.getChildAt(i);
-            if(tab.getVisibility()==View.GONE)continue;
-            visibleTabs++;
-            widest=Math.max(widest,tab.getPaint().measureText(tab.getText().toString()));
-        }
-        float room=dp(getResources().getConfiguration().screenWidthDp-20)/visibleTabs-dp(16);
-        if(widest>room){
-            for(int i=0;i<tabs.getChildCount();i++){
-                TextView tab=(TextView)tabs.getChildAt(i);
-                tab.setTextSize(TypedValue.COMPLEX_UNIT_PX,Math.max(dp(12),tab.getTextSize()*room/widest));
-            }
-        }
+        addSettingsHome();
         screen=new FrameLayout(this);
         screen.addView(root,new FrameLayout.LayoutParams(-1,-1));
         mount(screen);
         if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
             android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::navigateBack);
-        int initial=getPreferences(MODE_PRIVATE).getInt(SETTINGS_TAB,typography?TEXT_TAB:BACKGROUND_TAB);
+        int initial=getIntent().getBooleanExtra(TEXT_ONLY,false)?TEXT_TAB:HOME;
         if(state!=null){
             initial=state.getInt(SETTINGS_TAB,initial);
             int[] offsets=state.getIntArray("settings-scroll");
@@ -256,7 +269,7 @@ public final class ReadingSettingsActivity extends Surface {
         showTab(initial);
         if(state!=null){
             String savedPage=state.getString("settings-page");
-            if(savedPage!=null&&!"PARAGRAPHS".equals(savedPage)){
+            if(savedPage!=null&&!"PROFILE".equals(savedPage)){
                 showPage(Page.valueOf(savedPage));
                 restoreScroll(state.getInt("settings-page-scroll"));
             }
@@ -264,7 +277,7 @@ public final class ReadingSettingsActivity extends Surface {
     }
 
     private void addBackgroundTab(){
-        section(getString(R.string.background));
+        section();
         backgroundFields();
     }
     private void backgroundFields(){
@@ -292,13 +305,13 @@ public final class ReadingSettingsActivity extends Surface {
     }
 
     private void addTextTab(){
-        section(getString(R.string.text));
-        if(!typography){tabs.getChildAt(TEXT_TAB).setVisibility(View.GONE);return;}
+        section();
+        if(!typography)return;
         textFields();
     }
     private void textFields(){
         fontName=navigationRow(R.string.font,fontLabel(),this::showFonts);
-        slider(getString(R.string.font_size),"font",14,40,1," px");
+        slider(getString(R.string.font_size),"font",14,40,1,"");
         slider(getString(R.string.line_spacing),"leading",24,40,20,"");
         divider(list);
         addParagraphSettings();
@@ -311,7 +324,7 @@ public final class ReadingSettingsActivity extends Surface {
         ReadingThemeSchedule.resolve(this,settings);
         persistOptions();
         applyAppearance(settings);
-        repaint(styleButton);
+        refreshSummaries();
         // Keep the preview WebView, current tab and scroll position alive.
         int y=scroll.getScrollY();
         LinearLayout previous=list;
@@ -328,85 +341,101 @@ public final class ReadingSettingsActivity extends Surface {
 
     private void addParagraphSettings(){
         heading(R.string.paragraphs_and_margins);
-        addParagraphAlignment();
-        slider(getString(R.string.first_line_indent),"indent",0,40,20," em");
+        TextView alignment=text(getString("start".equals(settings.optString("align"))?R.string.align_start:R.string.justify),13,MUTED);
+        settingsRow(R.string.alignment,alignment,null,true,()->chooseAlignment(alignment));
+        slider(getString(R.string.first_line_indent),"indent",0,40,20,"×");
         toggle(R.string.automatic_hyphenation,"hyphenation",true);
+        divider(list);
+        heading(R.string.reader_margins);
         slider(getString(R.string.side_margins),"inline",0,36,1," px");
         slider(getString(R.string.vertical_margins),"block",0,32,1," px");
     }
 
-    private void addParagraphAlignment(){
-        list.addView(text(getString(R.string.alignment),16,INK));
-        LinearLayout options=new LinearLayout(this);
-        TextView justify=segment(getString(R.string.justify));
-        TextView start=segment(getString(R.string.align_start));
-        boolean justified="justify".equals(settings.optString("align","justify"));
-        justify.setSelected(justified);
-        start.setSelected(!justified);
-        repaint(justify);
-        repaint(start);
-        justify.setOnClickListener(v->setParagraphAlignment("justify",justify,start));
-        start.setOnClickListener(v->setParagraphAlignment("start",start,justify));
-        boolean stacked=justify.getPaint().measureText(justify.getText().toString())+
-            start.getPaint().measureText(start.getText().toString())>dp(getResources().getConfiguration().screenWidthDp-56);
-        if(stacked)options.setOrientation(LinearLayout.VERTICAL);
-        for(TextView item:new TextView[]{justify,start})
-            options.addView(item,stacked?new LinearLayout.LayoutParams(-1,-2):new LinearLayout.LayoutParams(0,-2,1));
-        list.addView(options,new LinearLayout.LayoutParams(-1,-2));
-    }
-
-    private void setParagraphAlignment(String value,TextView selected,TextView other){
-        if(selected.isSelected())return;
-        selected.setSelected(true);
-        other.setSelected(false);
-        repaint(selected);
-        repaint(other);
-        update("align",value);
-    }
-
     private void addControlsTab(){
-        section(getString(R.string.controls));
+        section();
         heading(R.string.touch_and_gestures);
         tapSummary=pageRow(Page.TAPS);
         if(typography)navigationRow(Page.SELECTION.title,null,()->openPage(Page.SELECTION));
         returnSummary=pageRow(Page.RETURN);
-        if(typography){
-            divider(list);
-            navigationRow(R.string.speech_settings,null,()->{
-                speechPreview=new SpeechPreview(this);
-                speechDialog=SpeechSettings.show(this,speechPreview);
-            });
-        }
         divider(list);
         heading(R.string.buttons_and_remotes);
         volumeSummary=pageRow(Page.VOLUME);
         remoteSummary=pageRow(Page.REMOTE);
         if(getIntent().getBooleanExtra("penScroll",false))penSummary=pageRow(Page.PEN);
+    }
+
+    private void addScope(){
+        Switch scope=new Switch(this);
+        scope.setChecked(styles.local(styleKey));
+        scope.setText(R.string.style_this_book);
+        scope.setTextSize(16);
+        scope.setMinHeight(dp(50));
+        scope.setSwitchPadding(dp(10));
+        scope.setPadding(0,0,dp(8),0);
+        themedSwitch(scope);
+        scope.setOnClickListener(v->{
+            if(scope.isChecked()){
+                styles.enable(styleKey,settings);
+                styleChanged();
+            }else{
+                scope.setChecked(true);
+                dialog().setTitle(R.string.style_restore).setMessage(R.string.style_restore_detail)
+                    .setNegativeButton(R.string.cancel,null)
+                    .setPositiveButton(R.string.apply,(d,w)->{
+                        styles.disable(styleKey,settings);
+                        scope.setChecked(false);
+                        styleChanged();
+                    }).show();
+            }
+        });
+        list.addView(scope,-1,-2);
+    }
+
+    private void addSettingsHome(){
+        section();
+        heading(R.string.reader_appearance);
+        if(typography&&styleKey!=null)addScope();
+        if(typography)navigationRow(R.string.reader_text_layout,null,()->enterSection(TEXT_TAB));
+        navigationRow(R.string.reader_colors,null,()->enterSection(BACKGROUND_TAB));
+        if(typography)navigationRow(Page.STYLES.title,null,()->openPage(Page.STYLES));
         divider(list);
-        heading(R.string.reading_screen);
-        toggle(R.string.keep_screen_on,"keepScreenOn",false);
-        progressSummary=pageRow(Page.PROGRESS);
+        heading(R.string.controls);
+        navigationRow(R.string.reader_gestures,null,()->enterSection(CONTROLS_TAB));
         displaySummary=pageRow(Page.DISPLAY);
+        if(typography)navigationRow(Page.SPEECH.title,null,()->openPage(Page.SPEECH));
         divider(list);
-        navigationRow(Page.PROFILE.title,null,()->openPage(Page.PROFILE));
+        boolean insideBook=getIntent().hasExtra(LibraryTransferActivity.BOOK)&&getIntent().getStringExtra(LibraryTransferActivity.BOOK)!=null;
+        navigationRow(insideBook?R.string.transfer_book_title:R.string.transfer_sync_title,null,()->{
+            persistOptions();
+            startActivityForResult(new Intent(this,LibraryTransferActivity.class)
+                .putExtra(LibraryTransferActivity.BOOK,getIntent().getStringExtra(LibraryTransferActivity.BOOK))
+                .putExtra(LibraryTransferActivity.TITLE,getIntent().getStringExtra(LibraryTransferActivity.TITLE))
+                .putExtra(LibraryTransferActivity.ENTRY,getIntent().getStringExtra(LibraryTransferActivity.ENTRY)),LibraryTransferActivity.RESULT_TRANSFER);
+        });
+        navigationRow(R.string.reading_profile_settings,null,this::confirmReset);
         navigationRow(Page.HELP.title,null,()->openPage(Page.HELP));
-        action(getString(R.string.reset_reading_settings),()->dialog()
-            .setTitle(getString(R.string.reset_reading_settings_question))
-            .setMessage(getString(R.string.reset_reading_settings_detail))
-            .setNegativeButton(getString(R.string.cancel),null).setPositiveButton(getString(R.string.restore_defaults_action),(dialog,which)->restoreDefaults()).show());
         refreshSummaries();
     }
-    private void addPreview(LinearLayout root){
+
+    private void enterSection(int index){
+        tabScroll[HOME]=scroll.getScrollY();
+        showTab(index);
+    }
+
+    private void addPreview(LinearLayout root,boolean compact){
         TextView label=text(getString(R.string.preview),13,GREEN);
+        if(compact)label.setVisibility(View.GONE);
         themedText(label,GREEN,Typeface.BOLD);
         label.setPadding(dp(18),dp(3),dp(18),dp(5));
         root.addView(label);
-        preview=new WebView(this);
+        preview=ReaderWeb.create(()->new WebView(this));
+        if(preview==null){
+            label.setVisibility(View.VISIBLE);
+            label.setText(R.string.webview_preview_unavailable);
+            return;
+        }
         preview.setContentDescription(getString(R.string.text_preview));
-        preview.getSettings().setJavaScriptEnabled(true);
-        preview.getSettings().setAllowFileAccess(false);
-        preview.getSettings().setAllowContentAccess(false);
-        preview.getSettings().setTextZoom(100);
+        ReaderWeb.configure(preview,false).setTextZoom(100);
         preview.setBackgroundColor(Color.TRANSPARENT);
         preview.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView web,WebResourceRequest request){
@@ -443,14 +472,32 @@ public final class ReadingSettingsActivity extends Surface {
         FrameLayout.LayoutParams sample=new FrameLayout.LayoutParams(-1,-1);
         sample.setMargins(dp(4),dp(4),dp(4),dp(4));
         frame.addView(preview,sample);
-        LinearLayout.LayoutParams panel=new LinearLayout.LayoutParams(-1,dp(137));
+        LinearLayout.LayoutParams panel=new LinearLayout.LayoutParams(-1,dp(compact?68:84));
         panel.setMargins(dp(18),0,dp(18),dp(6));
         root.addView(frame,panel);
+        preview.addOnLayoutChangeListener((v,l,t,r,b,oldL,oldT,oldR,oldB)->{
+            if(r-l>0&&r-l!=oldR-oldL)updatePreview();
+        });
+        preview.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        preview.setVerticalScrollBarEnabled(false);
+        preview.setHorizontalScrollBarEnabled(false);
+        preview.setEnabled(false);
         preview.loadUrl(ReaderActivity.ROOT+"/reading-preview.html?lang="+getString(R.string.ui_language_tag)+"#"+Uri.encode(settings.toString()));
     }
     private void updatePreview(){
-        if(preview!=null)preview.evaluateJavascript(
-            "globalThis.applyReadingPreview?.(JSON.parse("+JSONObject.quote(settings.toString())+"))",null);
+        if(preview==null)return;
+        int revision=++previewRevision;
+        int limit=Math.min(300,Math.max(150,getResources().getConfiguration().screenHeightDp/3));
+        preview.evaluateJavascript(
+            "globalThis.applyReadingPreview?.(JSON.parse("+JSONObject.quote(settings.toString())+"),"+(limit-10)+")",result->{
+                if(revision!=previewRevision||preview==null||preview.getWidth()==0)return;
+                int height;
+                try{height=Integer.parseInt(result);}catch(NumberFormatException notReady){return;}
+                View frame=(View)preview.getParent();
+                ViewGroup.LayoutParams panel=frame.getLayoutParams();
+                int target=dp(Math.min(limit,Math.max(44,height+10)));
+                if(panel.height!=target){panel.height=target;frame.setLayoutParams(panel);}
+            });
     }
 
     private TextView text(String value,int size,int color){
@@ -460,34 +507,9 @@ public final class ReadingSettingsActivity extends Surface {
         themedText(label,color,Typeface.NORMAL);
         return label;
     }
-    private void section(String name){
-        int index=tabs.getChildCount();
-        TextView tab=segment(name);
-        tab.setOnClickListener(v->{
-            if(selectedSection==index)return;
-            tabScroll[selectedSection]=scroll.getScrollY();
-            showTab(index);
-            getPreferences(MODE_PRIVATE).edit().putInt(SETTINGS_TAB,index).apply();
-        });
-        tabs.addView(tab,new LinearLayout.LayoutParams(0,-1,1));
+    private void section(){
         list=newSettingsList();
         sections.addView(list,new LinearLayout.LayoutParams(-1,-2));
-    }
-    private TextView segment(String name){
-        TextView option=text(name,14,INK);
-        option.setGravity(Gravity.CENTER);
-        option.setMinimumHeight(dp(48));
-        option.setPadding(dp(3),dp(6),dp(3),dp(6));
-        option.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_BALANCED);
-        option.setFocusable(true);
-        bindAppearance(option,a->{
-            GradientDrawable background=new GradientDrawable();
-            background.setCornerRadius(dp(10));
-            background.setColor(option.isSelected()?a.control:Color.TRANSPARENT);
-            option.setBackground(background);
-            option.setTextColor(option.isSelected()?a.accent:a.muted);
-        });
-        return option;
     }
     private LinearLayout newSettingsList(){
         LinearLayout rows=new LinearLayout(this);
@@ -496,21 +518,15 @@ public final class ReadingSettingsActivity extends Surface {
         return rows;
     }
     private void showTab(int index){
-        selectedSection=Math.max(0,Math.min(index,tabs.getChildCount()-1));
-        if(!typography&&selectedSection==TEXT_TAB)selectedSection=BACKGROUND_TAB;
+        selectedSection=index>=0&&index<sections.getChildCount()&&(typography||index!=TEXT_TAB)?index:HOME;
         sections.setVisibility(View.VISIBLE);
         detail.setVisibility(View.GONE);
-        tabs.setVisibility(View.VISIBLE);
-        title.setText(R.string.reading_settings);
-        if(styleButton!=null)styleButton.setVisibility(View.VISIBLE);
-        back.setContentDescription(getString(R.string.back_to_book));
-        for(int i=0;i<tabs.getChildCount();i++){
-            View tab=tabs.getChildAt(i);
-            boolean selected=i==selectedSection;
-            tab.setSelected(selected);
-            repaint(tab);
-            sections.getChildAt(i).setVisibility(selected?View.VISIBLE:View.GONE);
-        }
+        int[] titles={R.string.reader_colors,R.string.reader_text_layout,R.string.reader_gestures,R.string.reading_settings};
+        title.setText(titles[selectedSection]);
+        back.setContentDescription(getString(selectedSection==HOME?R.string.net_back:R.string.back_to_reading_settings));
+        for(int i=0;i<sections.getChildCount();i++)
+            sections.getChildAt(i).setVisibility(i==selectedSection?View.VISIBLE:View.GONE);
+        list=(LinearLayout)sections.getChildAt(selectedSection);
         if(previewPanel!=null)previewPanel.setVisibility(selectedSection==TEXT_TAB?View.VISIBLE:View.GONE);
         restoreScroll(tabScroll[selectedSection]);
     }
@@ -527,26 +543,46 @@ public final class ReadingSettingsActivity extends Surface {
     private void showPage(Page next){
         page=next;
         if(page==Page.DISPLAY)previewBars();
-        tabs.setVisibility(View.GONE);
         sections.setVisibility(View.GONE);
         detail.setVisibility(View.VISIBLE);
         title.setText(next.title);
-        if(styleButton!=null)styleButton.setVisibility(View.GONE);
         back.setContentDescription(getString(R.string.back_to_reading_settings));
-        if(previewPanel!=null)previewPanel.setVisibility(View.GONE);
+        if(previewPanel!=null)previewPanel.setVisibility(next==Page.STYLES?View.VISIBLE:View.GONE);
         list=detail;
         switch(next){
+            case STYLES:
+                new StylePicker(this,styles,styleKey,settings,this::styleChanged).populate(detail);
+                break;
+            case SPEECH:
+                if(resumeBook==null)resumeBook=ReadAloudService.pauseForSettings();
+                speechPage=new SpeechSettings.Page(this,detail);
+                break;
             case HELP:
+                navigationRow(R.string.app_feedback,null,()->Feedback.show(this,null));
                 heading(R.string.touch_and_gestures);
                 hint(R.string.help_menu);
                 hint(R.string.help_page_turns);
                 hint(R.string.help_one_hand);
+                if(typography)hint(R.string.help_auto);
                 heading(R.string.return_to_reading_settings);
                 hint(R.string.help_search);
                 hint(R.string.help_return);
+                heading(R.string.library);
+                hint(R.string.help_library);
+                hint(R.string.help_shelves);
+                hint(R.string.help_comic);
+                heading(R.string.transfer_sync_title);
+                hint(R.string.help_data);
                 if(typography){
                     heading(R.string.library_notes);
                     hint(R.string.help_quote);
+                    hint(R.string.help_card_pick);
+                    hint(R.string.help_notes);
+                    heading(R.string.dictionary);
+                    hint(R.string.help_dictionary);
+                    heading(R.string.reader_appearance);
+                    hint(R.string.help_styles);
+                    hint(R.string.help_theme_schedule);
                     heading(R.string.reading_aloud);
                     hint(R.string.help_voice);
                     hint(R.string.help_voice_settings);
@@ -554,24 +590,7 @@ public final class ReadingSettingsActivity extends Surface {
                 break;
             case SELECTION:addSelectionSettings();break;
             case TAPS:addTapSettings();break;
-            case RETURN:
-                hint(R.string.return_to_reading_settings_hint);
-                int step=15;
-                int defaultDuration=defaults.optInt("returnSeconds");
-                slider(list,getString(R.string.return_button_duration),0,300/step,
-                    settings.optInt("returnSeconds",defaultDuration)/step,
-                    progress->returnTimeLabel(progress*step),progress->update("returnSeconds",progress*step),defaultDuration/step);
-                if(scrollable){
-                    divider(list);
-                    NumberFormat screens=NumberFormat.getNumberInstance(getResources().getConfiguration().getLocales().get(0));
-                    double defaultDistance=defaults.optDouble("returnScrollScreens");
-                    int distance=(int)Math.round(settings.optDouble("returnScrollScreens",defaultDistance)*2);
-                    slider(list,getString(R.string.return_scroll_distance),2,6,distance,
-                        progress->getString(R.string.return_scroll_distance_value,screens.format(progress/2d)),
-                        progress->update("returnScrollScreens",progress/2d),(int)Math.round(defaultDistance*2));
-                    hint(R.string.return_scroll_distance_hint);
-                }
-                break;
+            case RETURN:addReturnSettings();break;
             case VOLUME:
                 choice(R.string.volume_button_action,"volumeKeys",VOLUME_LABELS,VOLUME_MODES);
                 if(scrollable)volumeHold=toggle(R.string.volume_hold_scroll,"volumeHoldScroll",true);
@@ -579,34 +598,38 @@ public final class ReadingSettingsActivity extends Surface {
                 break;
             case REMOTE:addRemoteSettings();break;
             case PEN:addPenSettings();break;
-            case PROGRESS:
+            case DISPLAY:
+                heading(R.string.reading_progress_settings);
                 choice(R.string.reading_progress_display,"progressDisplay",PROGRESS_LABELS,PROGRESS_MODES);
                 toggle(R.string.reading_chapter_marks,"chapterMarks",true);
-                break;
-            case DISPLAY:
+                divider(list);
+                heading(R.string.reading_screen);
+                toggle(R.string.keep_screen_on,"keepScreenOn",false);
                 toggle(R.string.hide_status_bar,"hideStatusBar",false);
                 toggle(R.string.hide_navigation_bar,"hideNavigationBar",false);
-                hint(R.string.reading_navigation_hint);
-                action(getString(R.string.restore_system_brightness),()->{
-                    ReadingBrightness.useSystemBrightness(this);
-                    Toast.makeText(this,getString(R.string.using_system_brightness),Toast.LENGTH_SHORT).show();
-                });
-                break;
-            case PROFILE:
-                navigationRow(R.string.transfer_title,null,()->startActivityForResult(new Intent(this,LibraryTransferActivity.class)
-                    .putExtra(LibraryTransferActivity.BOOK,getIntent().getStringExtra(LibraryTransferActivity.BOOK))
-                    .putExtra(LibraryTransferActivity.ENTRY,getIntent().getStringExtra(LibraryTransferActivity.ENTRY)),LibraryTransferActivity.RESULT_TRANSFER));
-                hint(R.string.reading_profile_detail);
-                navigationRow(R.string.reading_profile_export,null,()->pickProfile(EXPORT_PROFILE));
-                navigationRow(R.string.reading_profile_import,null,()->pickProfile(IMPORT_PROFILE));
+                if(getSharedPreferences("reader-display",MODE_PRIVATE).contains("brightness")){
+                    LinearLayout system=makeSettingsRow(R.string.restore_system_brightness,null,null,false,null);
+                    system.setOnClickListener(v->{
+                        ReadingBrightness.useSystemBrightness(this);
+                        v.setVisibility(View.GONE);
+                        Toast.makeText(this,R.string.using_system_brightness,Toast.LENGTH_SHORT).show();
+                    });
+                    list.addView(system);
+                }
                 break;
             case THEME_SCHEDULE:addThemeSchedule();break;
         }
         restoreScroll(0);
     }
+    // The API 33+ callback is registered in onCreate. Older Android calls this override.
+    @android.annotation.SuppressLint("GestureBackNavigation")
     @Override public void onBackPressed(){navigateBack();}
     private void navigateBack(){
-        if(page==Page.PROFILE&&importing)return;
+        if(page==null&&selectedSection!=HOME){
+            tabScroll[selectedSection]=scroll.getScrollY();
+            showTab(HOME);
+            return;
+        }
         if(page==null||getIntent().getBooleanExtra(SELECTION_ONLY,false)){finish();return;}
         if(waitingForKey>=0){waitForRemoteKey(-1);return;}
         if(tapZoneEditor!=null){
@@ -614,6 +637,7 @@ public final class ReadingSettingsActivity extends Surface {
             tapZoneEditor=null;
             zoneReset=null;
         }
+        closeSpeechPage();
         boolean restoreBars=page==Page.DISPLAY;
         page=null;
         if(restoreBars)previewBars();
@@ -628,13 +652,50 @@ public final class ReadingSettingsActivity extends Surface {
         showTab(selectedSection);
     }
 
+    private void addReturnSettings(){
+        int step=15,defaultDuration=defaults.optInt("returnSeconds",30);
+        int duration=settings.optInt("returnSeconds",defaultDuration);
+        Switch enabled=new Switch(this);
+        enabled.setText(R.string.return_button_enable);
+        themedSwitch(enabled);
+        enabled.setMinHeight(dp(48));
+        enabled.setChecked(duration>0);
+        list.addView(enabled,-1,-2);
+        hint(R.string.return_to_reading_settings_hint);
+        LinearLayout extra=new LinearLayout(this);
+        extra.setOrientation(LinearLayout.VERTICAL);
+        list.addView(extra,-1,-2);
+        SeekBar time=slider(extra,getString(R.string.return_button_duration),1,300/step,
+            (duration>0?duration:defaultDuration)/step,
+            progress->returnTimeLabel(progress*step),progress->update("returnSeconds",progress*step),defaultDuration/step);
+        if(scrollable){
+            divider(extra);
+            NumberFormat screens=NumberFormat.getNumberInstance(getResources().getConfiguration().getLocales().get(0));
+            double defaultDistance=defaults.optDouble("returnScrollScreens");
+            int distance=(int)Math.round(settings.optDouble("returnScrollScreens",defaultDistance)*2);
+            slider(extra,getString(R.string.return_scroll_distance),2,6,distance,
+                progress->getString(R.string.return_scroll_distance_value,screens.format(progress/2d)),
+                progress->update("returnScrollScreens",progress/2d),(int)Math.round(defaultDistance*2));
+            extra.addView(text(getString(R.string.return_scroll_distance_hint),14,MUTED));
+        }
+        extra.setVisibility(enabled.isChecked()?View.VISIBLE:View.GONE);
+        enabled.setOnCheckedChangeListener((btn,on)->{
+            extra.setVisibility(on?View.VISIBLE:View.GONE);
+            update("returnSeconds",on?time.getProgress()*step:0);
+        });
+    }
+
     private void addSelectionSettings(){
         Switch system=toggle(R.string.text_selection_system,"systemSelection",false);
+        TextView help=text(getString(R.string.text_selection_system_hint),14,MUTED);
+        help.setVisibility(system.isChecked()?View.VISIBLE:View.GONE);
+        list.addView(help);
         LinearLayout slots=new LinearLayout(this);
         slots.setOrientation(LinearLayout.VERTICAL);
         list.addView(slots,new LinearLayout.LayoutParams(-1,-2));
         system.setOnCheckedChangeListener((button,checked)->{
             update("systemSelection",checked);
+            help.setVisibility(checked?View.VISIBLE:View.GONE);
             slots.setVisibility(checked?View.GONE:View.VISIBLE);
         });
         slots.setVisibility(system.isChecked()?View.GONE:View.VISIBLE);
@@ -866,13 +927,13 @@ public final class ReadingSettingsActivity extends Surface {
             arrow.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
             row.addView(arrow,new LinearLayout.LayoutParams(dp(22),-2));
         }
-        row.setOnClickListener(v->click.run());
+        if(click!=null)row.setOnClickListener(v->click.run());
         row.setFocusable(true);
         if(Build.VERSION.SDK_INT>=28)row.setScreenReaderFocusable(true);
         ripple(row);
         return row;
     }
-    private TextView navigationRow(int label,String current,Runnable click){
+    TextView navigationRow(int label,String current,Runnable click){
         TextView value=current==null?null:text(current,13,MUTED);
         settingsRow(label,value,null,true,click);
         return value;
@@ -881,6 +942,35 @@ public final class ReadingSettingsActivity extends Surface {
     private String optionLabel(String key,int[] captions,String[] values){
         return getString(captions[indexOf(values,settings.optString(key))]);
     }
+    private void chooseAlignment(TextView summary){
+        LinearLayout rows=new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        rows.setPadding(dp(16),dp(8),dp(16),dp(12));
+        AlertDialog picker=dialog().setTitle(R.string.alignment).setView(rows).create();
+        for(boolean justify:new boolean[]{true,false}){
+            String key=justify?"justify":"start";
+            int caption=justify?R.string.justify:R.string.align_start;
+            android.widget.RadioButton item=new android.widget.RadioButton(this);
+            item.setChecked(key.equals(settings.optString("align","justify")));
+            item.setText(caption);
+            item.setTextSize(16);
+            item.setMinHeight(dp(52));
+            item.setPaddingRelative(dp(8),dp(6),dp(4),dp(6));
+            item.setButtonTintList(ColorStateList.valueOf(appearance.accent));
+            Drawable sample=getDrawable(justify?R.drawable.align_justify:R.drawable.align_start).mutate();
+            sample.setTint(appearance.muted);
+            item.setCompoundDrawablePadding(dp(8));
+            item.setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,sample,null);
+            item.setOnClickListener(v->{
+                update("align",key);
+                summary.setText(caption);
+                picker.dismiss();
+            });
+            rows.addView(item,-1,-2);
+        }
+        picker.show();
+    }
+
     private void choice(int label,String key,int[] captions,String[] values){
         String[] names=new String[captions.length];
         for(int i=0;i<names.length;i++)names[i]=getString(captions[i]);
@@ -904,7 +994,6 @@ public final class ReadingSettingsActivity extends Surface {
         remoteSummary.setText(assigned==0?getString(R.string.reading_remote_unassigned):
             getString(R.string.reading_remote_assigned,assigned));
         if(penSummary!=null)penSummary.setText(optionLabel("penScroll",PEN_LABELS,PEN_MODES));
-        progressSummary.setText(optionLabel("progressDisplay",PROGRESS_LABELS,PROGRESS_MODES));
         boolean status=settings.optBoolean("hideStatusBar"),navigation=settings.optBoolean("hideNavigationBar");
         displaySummary.setText(status?(navigation?R.string.reading_bars_hidden:R.string.reading_status_hidden):
             (navigation?R.string.reading_navigation_hidden:R.string.reading_bars_visible));
@@ -969,16 +1058,6 @@ public final class ReadingSettingsActivity extends Surface {
         }
         return true;
     }
-    private void action(String title,Runnable run){
-        Button button=new Button(this);
-        button.setAllCaps(false);
-        button.setText(title);
-        themedText(button,INK,Typeface.NORMAL);
-        bindAppearance(button,a->button.setBackgroundTintList(ColorStateList.valueOf(a.control)));
-        button.setOnClickListener(v->run.run());
-        list.addView(button,new LinearLayout.LayoutParams(-1,dp(48)));
-    }
-
     private JSONArray entries(String key){return catalog.optJSONArray(key);}
 
     private static final class Background {
@@ -1043,28 +1122,41 @@ public final class ReadingSettingsActivity extends Surface {
     }
     private void showBackgrounds(String title,boolean dark){
         List<Background> available=backgrounds(dark);
-        ArrayAdapter<Background> rows=new ArrayAdapter<Background>(this,android.R.layout.select_dialog_item,available){
+        ArrayAdapter<Background> rows=new ArrayAdapter<Background>(this,android.R.layout.select_dialog_singlechoice,available){
             @Override public View getView(int position,View previous,ViewGroup parent){
                 TextView label=(TextView)super.getView(position,previous,parent);
                 Background option=getItem(position);
                 boolean selected=option.id.equals(settings.optString(themeKey(dark),defaults.optString(themeKey(dark))));
                 Drawable swatch=backgroundSwatch(option);
                 swatch.setBounds(0,0,dp(32),dp(32));
-                label.setText(option.name+(selected?"  ✓":""));
+                label.setText(option.name);
                 label.setContentDescription(selected?getString(R.string.selected_option,option.name):option.name);
                 label.setCompoundDrawablePadding(dp(10));
                 label.setCompoundDrawablesRelative(swatch,null,null,null);
                 return label;
             }
         };
-        AlertDialog picker=dialog().setTitle(title).setAdapter(rows,(dialog,i)->{
-            Background option=rows.getItem(i);
-            selectBackground(option.id,dark);
-        }).setNeutralButton(getString(R.string.custom_color_action),(dialog,which)->
-                pickSolidColor(dark,available.get(backgroundIndex(available,dark)).color))
-            .setPositiveButton(getString(R.string.import_background),(dialog,which)->pick(dark?PICK_NIGHT_BACKGROUND:PICK_DAY_BACKGROUND))
-            .setNegativeButton(getString(R.string.cancel),null).show();
+        AlertDialog picker=dialog().setTitle(title)
+            .setSingleChoiceItems(rows,backgroundIndex(available,dark),(dialog,i)->{
+                if(i<0||i>=rows.getCount())return;
+                selectBackground(rows.getItem(i).id,dark);
+                dialog.dismiss();
+            }).setNegativeButton(R.string.cancel,null).show();
+        LinearLayout actions=new LinearLayout(this);
+        actions.setOrientation(LinearLayout.VERTICAL);
+        actions.setPaddingRelative(dp(22),0,dp(22),0);
+        divider(actions);
+        actions.addView(makeSettingsRow(R.string.custom_color_action,null,null,true,()->{
+            picker.dismiss();
+            pickSolidColor(dark,available.get(backgroundIndex(available,dark)).color);
+        }));
+        actions.addView(makeSettingsRow(R.string.import_background,null,null,true,()->{
+            picker.dismiss();
+            pick(dark?PICK_NIGHT_BACKGROUND:PICK_DAY_BACKGROUND);
+        }));
+        picker.getListView().addFooterView(actions,null,false);
         picker.getListView().setOnItemLongClickListener((parent,view,position,id)->{
+            if(position<0||position>=rows.getCount())return false;
             Background option=rows.getItem(position);
             boolean customColor=option.id.matches(solidPrefix(dark)+"[a-f0-9]{6}");
             if(importing||!customColor&&!ReadingMedia.isCustom(ReadingMedia.BACKGROUND,option.id))return false;
@@ -1078,6 +1170,7 @@ public final class ReadingSettingsActivity extends Surface {
                 updateBackgroundRow(dark);
                 persistOptions();
                 rows.remove(option);
+                picker.getListView().setItemChecked(backgroundIndex(available,dark),true);
             });
             return true;
         });
@@ -1267,6 +1360,8 @@ public final class ReadingSettingsActivity extends Surface {
             if(!ReadingFonts.isCatalogId(font.id))available.add(font);
         }
         addFontGroup(available,ReadingMedia.entries(this,ReadingMedia.FONT),R.string.imported_fonts);
+        List<ReadingMedia.Entry> installed=new ArrayList<>();
+        int firstGroup=available.size();
         String[] groups={"serif","sans","mono"};
         int[] titles={R.string.serif_fonts,R.string.sans_fonts,R.string.monospace_fonts};
         for(int group=0;group<groups.length;group++){
@@ -1274,10 +1369,17 @@ public final class ReadingSettingsActivity extends Surface {
             for(int i=0;i<stock.length();i++){
                 JSONObject row=stock.optJSONObject(i);
                 String id=row.optString("id");
-                if(ReadingFonts.isCatalogId(id)&&groups[group].equals(row.optString("group")))
-                    fonts.add(new ReadingMedia.Entry(id,row.optString("name")));
+                if(ReadingFonts.isCatalogId(id)&&groups[group].equals(row.optString("group"))){
+                    ReadingMedia.Entry font=new ReadingMedia.Entry(id,row.optString("name"));
+                    if(ReadingMedia.file(this,ReadingMedia.FONT,id).isFile())installed.add(font);
+                    else fonts.add(font);
+                }
             }
             addFontGroup(available,fonts,titles[group]);
+        }
+        if(!installed.isEmpty()){
+            installed.add(0,new ReadingMedia.Entry("",getString(R.string.downloaded_fonts)));
+            available.addAll(firstGroup,installed);
         }
         ArrayAdapter<ReadingMedia.Entry> rows=new ArrayAdapter<ReadingMedia.Entry>(this,0){
             @Override public boolean areAllItemsEnabled(){return false;}
@@ -1336,9 +1438,9 @@ public final class ReadingSettingsActivity extends Surface {
         int height=Math.min(540,Math.max(108,getResources().getConfiguration().screenHeightDp-180));
         FrameLayout content=new FrameLayout(this);
         content.addView(panel,new FrameLayout.LayoutParams(-1,dp(height)));
-        AlertDialog picker=dialog().setTitle(R.string.font).setView(content)
+        AlertDialog picker=dialog().setTitle(R.string.choose_typeface).setView(content)
             .setNeutralButton(R.string.import_font,(dialog,which)->pick(PICK_FONT))
-            .setPositiveButton(R.string.done,null).create();
+            .setNegativeButton(R.string.cancel,null).create();
         fontPicker=picker;
         // Check existing copies off the UI thread, once per opening of the picker.
         invalidFonts.clear();
@@ -1432,7 +1534,15 @@ public final class ReadingSettingsActivity extends Surface {
 
     private View fontAction(int status){
         FrameLayout action=new FrameLayout(this);
-        if(status==0)return action;
+        if(status==0||status==R.string.font_selected){
+            android.widget.RadioButton radio=new android.widget.RadioButton(this);
+            radio.setFocusable(false);
+            radio.setClickable(false);
+            radio.setChecked(status==R.string.font_selected);
+            bindAppearance(radio,a->radio.setButtonTintList(ColorStateList.valueOf(radio.isChecked()?a.accent:a.muted)));
+            action.addView(radio,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
+            return action;
+        }
         FrameLayout.LayoutParams center=new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.CENTER);
         if(status==R.string.font_downloading){
             ProgressBar progress=new ProgressBar(this,null,android.R.attr.progressBarStyleSmall);
@@ -1441,8 +1551,7 @@ public final class ReadingSettingsActivity extends Surface {
             action.addView(progress,center);
         }else{
             ImageView icon=new ImageView(this);
-            int drawable=status==R.string.font_selected?R.drawable.font_selected:
-                status==R.string.font_retry?R.drawable.library_refresh:R.drawable.font_download;
+            int drawable=status==R.string.font_retry?R.drawable.library_refresh:R.drawable.font_download;
             icon.setImageResource(drawable);
             icon.setContentDescription(getString(status));
             bindAppearance(icon,a->icon.setImageTintList(ColorStateList.valueOf(a.accent)));
@@ -1473,11 +1582,12 @@ public final class ReadingSettingsActivity extends Surface {
     }
 
     private void selectFont(AlertDialog picker,ReadingMedia.Entry font){
-        if(picker!=fontPicker||!picker.isShowing()||font.id.equals(settings.optString("face")))return;
+        if(picker!=fontPicker||!picker.isShowing())return;
+        if(font.id.equals(settings.optString("face"))){picker.dismiss();return;}
         update("face",font.id);
         fontName.setText(font.name);
         persistOptions();
-        fontRows.notifyDataSetChanged();
+        picker.dismiss();
     }
 
     private void downloadFont(AlertDialog picker,ReadingMedia.Entry font){
@@ -1519,25 +1629,12 @@ public final class ReadingSettingsActivity extends Surface {
         try{startActivityForResult(chooser,request);}
         catch(ActivityNotFoundException e){Toast.makeText(this,getString(R.string.file_picker_unavailable),Toast.LENGTH_SHORT).show();}
     }
-    private void pickProfile(int request){
-        if(importing)return;
-        boolean export=request==EXPORT_PROFILE;
-        Intent selector=new Intent(export?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT)
-            .addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip");
-        if(export)selector.putExtra(Intent.EXTRA_TITLE,"tapex-backup.zip");
-        try{startActivityForResult(selector,request);}
-        catch(ActivityNotFoundException e){Toast.makeText(this,R.string.file_picker_unavailable,Toast.LENGTH_SHORT).show();}
-    }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(request==LibraryTransferActivity.RESULT_TRANSFER && result==RESULT_OK){finish();return;}
         if(result!=RESULT_OK||data==null)return;
         Uri uri=data.getData();
         if(uri==null)return;
-        if(request==EXPORT_PROFILE||request==IMPORT_PROFILE){
-            transferProfile(uri,request==EXPORT_PROFILE);
-            return;
-        }
         if(request!=PICK_FONT&&request!=PICK_DAY_BACKGROUND&&request!=PICK_NIGHT_BACKGROUND)return;
         boolean isFont=request==PICK_FONT;
         boolean dark=request==PICK_NIGHT_BACKGROUND;
@@ -1561,65 +1658,11 @@ public final class ReadingSettingsActivity extends Surface {
             });
         },"readex-media-import").start();
     }
-    private void transferProfile(Uri uri,boolean export){
-        importing=true;
-        Context context=getApplicationContext();
-        Toast.makeText(this,export?R.string.reading_profile_exporting:R.string.reading_profile_importing,Toast.LENGTH_SHORT).show();
-        if(export){
-            String snapshot=styles.local(styleKey)?savedOptions(context):settings.toString();
-            String orientation=ReaderActivity.savedOrientation(context);
-            ReadingBackup.exportState(context,records->new Thread(()->{
-                try{
-                    ReadingProfile.exportFile(context,uri,new JSONObject(snapshot),defaults,catalog,orientation,
-                        new JSONObject(records==null?"null":records));
-                    runOnUiThread(()->finishProfile(null,true,null));
-                }catch(IOException|JSONException|SecurityException failure){
-                    runOnUiThread(()->finishProfile(null,true,failure));
-                }
-            },"readex-profile-export").start());
-            return;
-        }
-        new Thread(()->{
-            try{
-                ReadingProfile profile=ReadingProfile.importFile(context,uri,defaults,catalog);
-                runOnUiThread(()->{
-                    if(profile.readerRecords==null){finishProfile(profile,false,null);return;}
-                    ReadingBackup.importState(context,profile.readerRecords,result->{
-                        if(!"true".equals(result)){finishProfile(null,false,new IOException());return;}
-                        new ReadingStatus(context).restoreBackup(profile.bookStatuses);
-                        finishProfile(profile,false,null);
-                    });
-                });
-            }catch(IOException|JSONException|SecurityException failure){
-                runOnUiThread(()->finishProfile(null,false,failure));
-            }
-        },"readex-profile-import").start();
-    }
-
-    private void finishProfile(ReadingProfile profile,boolean export,Exception failure){
-        importing=false;
-        if(profile!=null)applyProfile(profile);
-        if(isDestroyed()||isFinishing())return;
-        if(failure!=null){
-            int message=export?R.string.reading_profile_export_failed:R.string.reading_profile_invalid;
-            if(failure instanceof ReadingProfile.MissingMedia)message=R.string.reading_profile_missing_media;
-            Toast.makeText(this,message,Toast.LENGTH_LONG).show();
-            return;
-        }
-        Toast.makeText(this,export?R.string.reading_profile_exported:R.string.reading_profile_imported,Toast.LENGTH_SHORT).show();
-    }
-    private void applyProfile(ReadingProfile profile){
-        for(String key:REMOTE_KEYS){
-            try{profile.options.put(key,settings.optJSONObject(key)==null?JSONObject.NULL:settings.optJSONObject(key));}
-            catch(JSONException e){throw new IllegalStateException(e);}
-        }
-        styles.disable(styleKey,settings);
-        settings=profile.options;
-        ReadingThemeSchedule.clearOverride(this);
-        ReadingThemeSchedule.resolve(this,settings);
-        persistOptions();
-        ReaderActivity.storeOrientation(this,profile.orientation);
-        if(!isDestroyed()&&!isFinishing())recreate();
+    private void confirmReset(){
+        dialog().setTitle(R.string.reset_reading_settings_question)
+            .setMessage(R.string.reset_reading_settings_detail)
+            .setNegativeButton(R.string.cancel,null)
+            .setPositiveButton(R.string.restore_defaults_action,(dialog,which)->restoreDefaults()).show();
     }
     private void restoreDefaults(){
         styles.disable(styleKey,settings);
@@ -1642,10 +1685,10 @@ public final class ReadingSettingsActivity extends Surface {
         slider(list,label,min,max,initial,progress->valueLabel(progress,scale,suffix),
             progress->update(key,(double)progress/scale),(int)Math.round(fallback*scale));
     }
-    private void slider(LinearLayout parent,String label,int min,int max,int initial,IntFunction<String> format,IntConsumer change){
-        slider(parent,label,min,max,initial,format,change,null);
+    SeekBar slider(LinearLayout parent,String label,int min,int max,int initial,IntFunction<String> format,IntConsumer change){
+        return slider(parent,label,min,max,initial,format,change,null);
     }
-    private void slider(LinearLayout parent,String label,int min,int max,int initial,IntFunction<String> format,
+    private SeekBar slider(LinearLayout parent,String label,int min,int max,int initial,IntFunction<String> format,
             IntConsumer change,Integer defaultProgress){
         LinearLayout heading=new LinearLayout(this);
         heading.setPadding(0,dp(8),0,0);
@@ -1685,6 +1728,7 @@ public final class ReadingSettingsActivity extends Surface {
             public void onStartTrackingTouch(SeekBar view){}
             public void onStopTrackingTouch(SeekBar view){}
         });
+        return bar;
     }
     private ImageButton resetButton(String label){
         ImageButton button=new ImageButton(this);
@@ -1744,8 +1788,21 @@ public final class ReadingSettingsActivity extends Surface {
         }
         state.putIntArray("settings-scroll",tabScroll);
     }
+    @Override public Object onRetainNonConfigurationInstance(){
+        // Keep playback paused across rotation without retaining any views.
+        Runnable resume=resumeBook;
+        resumeBook=null;
+        return resume;
+    }
+    private void closeSpeechPage(){
+        if(speechPage!=null){
+            speechPage.close();
+            speechPage=null;
+        }
+        if(resumeBook!=null){resumeBook.run();resumeBook=null;}
+    }
     @Override protected void onPause(){
-        if(speechPreview!=null)speechPreview.stop();
+        if(speechPage!=null)speechPage.pause();
         if(tapZoneEditor!=null)tapZoneEditor.overlay().setVisibility(View.INVISIBLE);
         if(waitingForKey>=0)waitForRemoteKey(-1);
         if(settings!=null&&styles!=null)persistOptions();
@@ -1755,11 +1812,30 @@ public final class ReadingSettingsActivity extends Surface {
         super.onResume();
         onThemeClockChanged();
         if(page==Page.DISPLAY)previewBars();
+        if(speechPage!=null)speechPage.updateDefaults();
     }
     @Override protected void onDestroy(){
-        if(speechDialog!=null)speechDialog.dismiss();
+        closeSpeechPage();
         if(fontPicker!=null)fontPicker.dismiss();
         if(preview!=null){preview.destroy();preview=null;}
         super.onDestroy();
+    }
+
+    private static int themeName(String key){
+        switch(key){
+            case "theme_white":return R.string.reader_theme_white;
+            case "theme_cream":return R.string.reader_theme_cream;
+            case "theme_sepia":return R.string.reader_theme_sepia;
+            case "theme_gray":return R.string.reader_theme_gray;
+            case "theme_paper":return R.string.reader_theme_paper;
+            case "theme_linen":return R.string.reader_theme_linen;
+            case "theme_sage":return R.string.reader_theme_sage;
+            case "theme_mist":return R.string.reader_theme_mist;
+            case "theme_night":return R.string.reader_theme_night;
+            case "theme_dusk":return R.string.reader_theme_dusk;
+            case "theme_black":return R.string.reader_theme_black;
+            case "theme_console":return R.string.reader_theme_console;
+            default:return 0;
+        }
     }
 }

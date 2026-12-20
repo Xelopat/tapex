@@ -38,12 +38,12 @@ class BookIndex {
     }
 
     static Scan scan(Context ctx,CatalogRules rules,List<Book> previous,boolean indexed,boolean allFiles,
-                     List<Uri> trees,boolean refreshMetadata,boolean refreshArchives) throws IOException {
+                     List<Uri> trees,boolean refreshMetadata,boolean refreshArchives,boolean reuseListings) throws IOException {
         Map<String,Book> cached = new HashMap<>();
         for(Book book:previous)cached.put(book.location,book);
         Map<String,Book> found=new LinkedHashMap<>();
         Report report=new Report();
-        if(allFiles)scanFiles(ctx,rules,cached,found,refreshMetadata,refreshArchives,trees.isEmpty(),report);
+        if(allFiles)scanFiles(ctx,rules,cached,found,refreshMetadata,refreshArchives,trees.isEmpty(),report,reuseListings);
         Set<Uri> unavailable=BookTreeSources.scan(ctx,trees,rules,cached,found,refreshMetadata,refreshArchives,report);
         if(!unavailable.isEmpty()){
             Map<Uri,String> names=new BookTreeSources(ctx).folders();
@@ -64,7 +64,7 @@ class BookIndex {
     }
 
     private static void scanFiles(Context ctx,CatalogRules rules,Map<String,Book> cached,Map<String,Book> books,
-                                  boolean refreshMetadata,boolean refreshArchives,boolean required,Report report) throws IOException {
+                                  boolean refreshMetadata,boolean refreshArchives,boolean required,Report report,boolean reuseListings) throws IOException {
         ArrayDeque<File> pending=new ArrayDeque<>();
         if(Build.VERSION.SDK_INT>=30) {
             for(StorageVolume v:ctx.getSystemService(StorageManager.class).getStorageVolumes()) {
@@ -81,7 +81,7 @@ class BookIndex {
         }
         if(pending.isEmpty()) pending.add(Environment.getExternalStorageDirectory());
         Set<File> roots=new HashSet<>(pending);
-        BookFolders folders=new BookFolders(ctx);
+        BookFolders folders=new BookFolders(ctx,reuseListings);
         Set<String> seen=new HashSet<>();
         boolean readable=false;
         while(!pending.isEmpty()) {
@@ -166,6 +166,34 @@ class BookIndex {
             books.set(i,book.withFingerprint(fingerprint));
         }
     }
+    // Resolve only system-provided identities on a worker. Equal contents alone
+    // are not evidence that two addresses refer to one physical file.
+    static Map<String,String> downloadPaths(Context context,Collection<Book> opened){
+        Map<String,String> paths=new HashMap<>();
+        for(Book book:opened){
+            if(!book.isDocument()||book.identity.startsWith("/"))continue;
+            Book local=BookImport.downloadedFile(context,book);
+            if(local!=null)paths.put(book.identity,local.identity);
+        }
+        return paths;
+    }
+
+    // Keep the most recently opened address (readerId, progress, notes and
+    // persisted grant), taking metadata from the scan. Never rewrite index.json.
+    static LinkedHashMap<String,Book> combined(Collection<Book> catalog,Collection<Book> recent,Map<String,String> paths){
+        Map<String,Book> remaining=new LinkedHashMap<>();
+        for(Book book:catalog)remaining.putIfAbsent(book.identity,book);
+        Set<String> seen=new HashSet<>();
+        LinkedHashMap<String,Book> result=new LinkedHashMap<>();
+        for(Book book:recent){
+            String path=paths.getOrDefault(book.identity,book.identity);
+            if(seen.add(path))result.put(book.identity,book.withIndexMetadata(remaining.remove(path)));
+            remaining.remove(book.identity);
+        }
+        remaining.forEach(result::putIfAbsent);
+        return result;
+    }
+
     // Files opened through another app may be private imports or provider documents.
     // They are intentionally absent from the device scan and must not enter index.json.
     static Map<String,String> openedCopies(Context context,List<Book> catalog,List<Book> opened) throws InterruptedIOException {

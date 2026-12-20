@@ -30,6 +30,11 @@ final class BookCovers {
         return custom(context,id).getBaseFile().isFile();
     }
 
+    static String previewVersion(Context context,Book book){
+        File file=custom(context,book.readerId()).getBaseFile();
+        return file.isFile()?"1:"+file.lastModified()+":"+file.length():book.type().equals("CBZ")?"2":"1";
+    }
+
     static Bitmap pickedImage(Context context,Uri uri) throws IOException {
         try(InputStream input=context.getContentResolver().openInputStream(uri)){
             if(input==null)throw new FileNotFoundException();
@@ -83,6 +88,7 @@ final class BookCovers {
     }
 
     static Bitmap load(Context context,Book book,CatalogRules rules){
+        if(book instanceof CloudLibrary.Remote)return CloudPreviews.load(context,((CloudLibrary.Remote)book).preview);
         if(hasCustom(context,book.readerId())){
             try(InputStream input=custom(context,book.readerId()).openRead()){
                 Bitmap image=BitmapFactory.decodeStream(input);
@@ -119,7 +125,10 @@ final class BookCovers {
             if(format.equals("cbz")){
                 ZipEntry first=zip.stream().filter(BookCovers::isImage)
                     .min(Comparator.comparing(ZipEntry::getName,String.CASE_INSENSITIVE_ORDER)).orElse(null);
-                return decode(zip,first);
+                if(first==null||first.getSize()>IMAGE_LIMIT)return null;
+                try(InputStream in=zip.getInputStream(first)){
+                    return decode(BookMetadata.readBytes(in,IMAGE_LIMIT+1),300,true);
+                }
             }
             if(format.equals("fbz")){
                 ZipEntry entry=zip.stream().filter(e->!e.isDirectory()&&Book.extension(e.getName()).equals("fb2")).findFirst().orElse(null);
@@ -287,6 +296,9 @@ final class BookCovers {
         return decode(image,1600);
     }
     private static Bitmap decode(byte[] image,int max){
+        return decode(image,max,false);
+    }
+    private static Bitmap decode(byte[] image,int max,boolean comic){
         if(image.length==0||image.length>IMAGE_LIMIT)return null;
         BitmapFactory.Options options=new BitmapFactory.Options();
         options.inJustDecodeBounds=true;
@@ -294,6 +306,21 @@ final class BookCovers {
         int width=options.outWidth,height=options.outHeight;
         if(width<=0||height<=0||Math.max(width,height)>32768)return null;
         options.inJustDecodeBounds=false;
+        // Long vertical strips need a cover-sized first panel, not a scaled-down entire chapter.
+        if(comic&&height*2>=width*5){
+            int bottom=width*3/2;
+            options.inSampleSize=1;
+            while(bottom/options.inSampleSize>max*3/2)options.inSampleSize*=2;
+            try{
+                android.graphics.BitmapRegionDecoder decoder=android.graphics.BitmapRegionDecoder.newInstance(image,0,image.length,false);
+                if(decoder!=null)try{
+                    Bitmap cover=decoder.decodeRegion(new android.graphics.Rect(0,0,width,bottom),options);
+                    if(cover!=null)return cover;
+                }finally{decoder.recycle();}
+            }catch(IOException|IllegalArgumentException unsupported){
+                // Formats without region decoding still get a bounded thumbnail.
+            }
+        }
         options.inSampleSize=1;
         while(Math.max(width,height)/options.inSampleSize>max)options.inSampleSize*=2;
         return BitmapFactory.decodeByteArray(image,0,image.length,options);

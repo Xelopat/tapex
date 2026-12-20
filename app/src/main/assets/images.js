@@ -21,19 +21,8 @@ export async function imageBook(file,type,entry) {
         const query=entry?'?entry='+encodeURIComponent(entry):''
         const response=await fetch('/pdf/meta'+query)
         if(!response.ok)throw Error(t('open_pdf_failed'))
-        const {count,ratio,length,ocr}=await response.json()
-        return {count,ratio,length,ocr,load:index=>'/pdf/page/'+index+query,
-            async recognize(index,lang,signal){
-                const url='/pdf/ocr'+query+(query?'&':'?')+'index='+index+'&lang='+encodeURIComponent(lang)
-                for(let attempt=0;attempt<400;attempt++){
-                    const response=await fetch(url,{signal,cache:'no-store'})
-                    if(!response.ok)throw Error(t('pdf_ocr_failed'))
-                    const data=await response.json()
-                    if(!data.pending)return data.text
-                    await new Promise(resolve=>setTimeout(resolve,150))
-                }
-                throw Error(t('pdf_ocr_failed'))
-            },
+        const {count,ratio,length}=await response.json()
+        return {count,ratio,length,load:index=>'/pdf/page/'+index+query,
             async chunk(start,size){
                 const url='/pdf/chunk'+query+(query?'&':'?')+'start='+start+'&size='+size
                 const response=await fetch(url)

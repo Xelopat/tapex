@@ -58,7 +58,7 @@ final class TapZoneEditor extends LinearLayout {
         values.setPadding(surface.dp(18),0,surface.dp(18),0);
         leftValue=new TextView(surface);
         rightValue=new TextView(surface);
-        rightValue.setGravity(Gravity.RIGHT);
+        rightValue.setGravity(Gravity.END);
         for(TextView value:new TextView[]{leftValue,rightValue}){
             surface.themedText(value,Surface.MUTED,android.graphics.Typeface.NORMAL);
             values.addView(value,new LayoutParams(0,-2,1));
@@ -66,7 +66,6 @@ final class TapZoneEditor extends LinearLayout {
         addView(values,new LayoutParams(-1,-2));
         hint=new TextView(surface);
         surface.themedText(hint,Surface.MUTED,android.graphics.Typeface.NORMAL);
-        hint.setText(R.string.tap_zone_hand_hint);
         hint.setPadding(surface.dp(18),surface.dp(12),surface.dp(18),0);
         addView(hint,new LayoutParams(-1,-2));
         setScheme(settings.optString("tapZones"));
@@ -133,7 +132,7 @@ final class TapZoneEditor extends LinearLayout {
             bar.setMin(minimum());
             bar.setMax(MAX_TOTAL-minimum());
         }
-        hint.setVisibility(oneHand()?VISIBLE:GONE);
+        hint.setText(oneHand()?R.string.tap_zone_hand_hint:R.string.tap_zone_standard_hint);
         refreshWidths();
     }
     private void refreshWidths(){

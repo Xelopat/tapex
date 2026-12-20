@@ -3,6 +3,10 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; connect-src 'self'">
 <script type="module">
     import {readingYears,transferSources,exportReadingBackup,importReadingBackup,readLibraryNotes,validateReadingBackup,readBinding,relinkReading,prepareMetadataEdit} from './reading-backup.js'
+    if(location.search==='?notes'){
+        const {removeLibraryNote}=await import('./cloud-sync.js')
+        globalThis.removeLibraryNote=(...args)=>removeLibraryNote(localStorage,...args)
+    }
     if(location.search==='?sync'){
         const {sync}=await import('./cloud-sync.js')
         globalThis.cloudSync=(...args)=>sync(localStorage,...args)
@@ -10,7 +14,7 @@
     globalThis.prepareMetadataEdit=(...args)=>prepareMetadataEdit(localStorage,...args)
     globalThis.annualReading=()=>readingYears(localStorage)
     globalThis.exportReadingBackup=()=>exportReadingBackup(localStorage)
-    globalThis.readLibraryNotes=()=>readLibraryNotes(localStorage)
+    globalThis.readLibraryNotes=()=>readLibraryNotes(localStorage,{includeBookmarks:true})
     // Only the portable package needs appearance defaults. A missing catalog must
     // never disable notes, relinking or restoring the reader's saved data.
     if(location.search==='?transfer'){

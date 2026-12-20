@@ -41,7 +41,7 @@ final class YearCard extends IllustratedCard {
             c.save();
             c.scale(getWidth()/(float)W,getHeight()/(float)H);
             float offset=opened*(H/2+40);
-            for(int side:new int[]{-1,1}){
+            for(int side=-1;side<=1;side+=2){
                 c.save();
                 c.translate(0,side*offset);
                 c.clipRect(0,side<0?0:H/2,W,side<0?H/2:H);

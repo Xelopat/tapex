@@ -39,7 +39,7 @@ final class CatalogClient {
         return failure instanceof SocketTimeoutException||failure instanceof SocketException||
                 failure instanceof UnknownHostException||failure instanceof EOFException;
     }
-    private static final String AGENT="TapexReader/0.18 (https://tapex.xelopat.ru/)";
+    private static final String AGENT="TapexReader/0.18 (https://tapex-reader.ru/)";
     private static final int TIMEOUT=16000;
     private final URL root;
     private final boolean restrictOrigin;

@@ -1,5 +1,8 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>
@@ -7,7 +10,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <queries>
-        <package android:name="ru.readex.ocr"/>
         <package android:name="com.samsung.android.service.aircommand"/>
         <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
         <intent><action android:name="android.intent.action.WEB_SEARCH"/></intent>
@@ -16,10 +18,13 @@
             <data android:mimeType="text/plain"/>
         </intent>
     </queries>
-    <application android:label="@string/app_name" android:theme="@android:style/Theme.Material.Light.NoActionBar"
+    <application android:name="ru.readex.reader.TapexApplication" android:label="${launcherLabel}" android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:localeConfig="@xml/locales"
-        android:allowBackup="false" android:usesCleartextTraffic="false" android:requestLegacyExternalStorage="true"
+        android:dataExtractionRules="@xml/data_extraction_rules" tools:targetApi="33"
+        android:allowBackup="false" android:fullBackupContent="false" android:usesCleartextTraffic="false" android:requestLegacyExternalStorage="true"
         android:icon="@mipmap/pochitay_bookshelf">
+        <service android:name="ru.readex.reader.CloudSyncJob" android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="true"/>
         <receiver android:name="ru.readex.reader.ContinueWidget" android:label="@string/widget_continue"
             android:exported="false">
             <intent-filter>
@@ -28,18 +33,18 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/continue_widget"/>
         </receiver>
-        <provider android:name="ru.readex.reader.BookShare" android:authorities="ru.readex.reader.share"
+        <provider android:name="ru.readex.reader.BookShare" android:authorities="${applicationId}.share"
             android:exported="false" android:grantUriPermissions="true"/>
         <service android:name="ru.readex.reader.ReadAloudService" android:foregroundServiceType="mediaPlayback"
             android:exported="false"/>
-        <activity android:name="ru.readex.reader.ReadingSettingsActivity" android:exported="false" android:enableOnBackInvokedCallback="true"/>
-        <activity android:name="ru.readex.reader.LibraryTransferActivity" android:exported="false"
+        <activity android:name="ru.readex.reader.ReadingSettingsActivity" android:exported="false" android:enableOnBackInvokedCallback="true" tools:targetApi="33"/>
+        <activity android:name="ru.readex.reader.LibraryTransferActivity" android:exported="false" android:enableOnBackInvokedCallback="true" tools:targetApi="33"
             android:configChanges="orientation|screenSize|keyboardHidden|density"/>
-        <activity android:name="ru.readex.reader.ReaderActivity" android:exported="false" android:enableOnBackInvokedCallback="true"/>
+        <activity android:name="ru.readex.reader.ReaderActivity" android:exported="false" android:enableOnBackInvokedCallback="true" tools:targetApi="33"/>
         <activity android:name="ru.readex.reader.LibraryHomeActivity" android:theme="@style/TapexLaunch" android:exported="false"
-            android:launchMode="singleTop" android:enableOnBackInvokedCallback="true"/>
+            android:launchMode="singleTop" android:enableOnBackInvokedCallback="true" tools:targetApi="33"/>
         <activity android:name="ru.readex.reader.LibraryIconSettingsActivity" android:exported="false"
-            android:enableOnBackInvokedCallback="true"/>
+            android:enableOnBackInvokedCallback="true" tools:targetApi="33"/>
         <activity-alias android:name="ru.readex.reader.BookShortcut" android:exported="true"
             android:targetActivity="ru.readex.reader.LibraryHomeActivity"/>
         <activity-alias android:name="ru.readex.reader.LibraryActivity" android:exported="true"

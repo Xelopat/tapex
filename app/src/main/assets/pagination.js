@@ -1,5 +1,5 @@
 import {t} from './i18n.js'
-import {lineLayout,locateLinePage,measureHints} from './flow-pages.js'
+import {FlowMeasure,FlowPages,lineLayout,locateLinePage,measureHints} from './flow-pages.js'
 import {countReadingWords} from './reading-pace.js'
 export class PageNumbers {
     constructor(sections, fixed, words) {
@@ -17,7 +17,7 @@ export class PageNumbers {
         }
         return sum
     }
-    get total() { return this.prefix(this.counts.length) }
+    get total() { return this.flow?.total ?? (this.joinSections ? null : this.prefix(this.counts.length)) }
     get totalWords() {
         return this.words?.every(Number.isFinite) ? this.words.reduce((sum, count) => sum + count, 0) : null
     }
@@ -31,10 +31,17 @@ export class PageNumbers {
         return sum + this.words[index] * Math.max(0, Math.min(1, fraction))
     }
     number(index, local) {
+        if(this.flow)return this.counts[index]?Math.min(this.flow.total,this.flow.base(index)+local+1):null
+        if(this.joinSections)return null
         const before = this.prefix(index)
         return before == null || !this.counts[index] ? null : before + Math.min(local, this.counts[index] - 1) + 1
     }
     locate(number) {
+        if(this.flow){
+            const target=this.flow.locate(number)
+            return target&&{...target,count:this.counts[target.index]}
+        }
+        if(this.joinSections)return null
         if (!Number.isInteger(number) || number < 1) return null
         let left = number - 1
         for (const [index, count] of this.counts.entries()) {
@@ -77,6 +84,13 @@ export function readPageLayout(key,numbers,scroll){
     if(!key)return null
     const entry=storedLayouts().find(layout=>layout?.key===key)
     if(!validLayout(entry,numbers,scroll))return null
+    if(numbers.joinSections){
+        const cuts=entry.cuts
+        if(!Array.isArray(cuts)||cuts.length<2||cuts[0]!==0||
+            !cuts.every((y,i)=>Number.isSafeInteger(y)&&(!i||y>cuts[i-1]))||
+            cuts.at(-1)!==entry.heights.reduce((sum,h)=>sum+(h??0),0))return null
+        numbers.flow=new FlowPages(entry.heights,cuts)
+    }
     numbers.counts=entry.counts
     numbers.words=entry.words
     if(Array.isArray(entry.hints))numbers.hints=entry.hints
@@ -85,7 +99,7 @@ export function readPageLayout(key,numbers,scroll){
 
 export function savePageLayout(key,numbers,heights,chapterPages){
     if(!key)return
-    const entry={key,counts:numbers.counts,words:numbers.words,heights,hints:numbers.hints,marks:[...chapterPages]}
+    const entry={key,counts:numbers.counts,words:numbers.words,heights,hints:numbers.hints,marks:[...chapterPages],cuts:numbers.flow?.cuts}
     if(!validLayout(entry,numbers,!!heights))return
     const layouts=[entry,...storedLayouts().filter(layout=>layout?.key!==key)].slice(0,maxLayouts)
     try{
@@ -110,11 +124,23 @@ export function configurePaginator(renderer, style, width, insets) {
 }
 
 const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve))
-const timeout = (promise, ms) => {
+// Android can suspend iframe loads and rendering while speech keeps running.
+// Only charge the layout watchdog for time the WebView can actually render.
+export const layoutTimeout = (promise, ms, page = document) => {
     let timer
+    const arm = () => {
+        clearTimeout(timer)
+        if (!page.hidden) timer = setTimeout(expire, ms)
+    }
+    let expire
     return Promise.race([promise, new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error(t('pagination_failed'))), ms)
-    })]).finally(() => clearTimeout(timer))
+        expire = () => reject(new Error(t('pagination_failed')))
+        page.addEventListener('visibilitychange', arm)
+        arm()
+    })]).finally(() => {
+        clearTimeout(timer)
+        page.removeEventListener('visibilitychange', arm)
+    })
 }
 
 export async function measurePages({ numbers, createBook, style, width, height, insets, prepare, changed, signal,
@@ -140,25 +166,27 @@ export async function measurePages({ numbers, createBook, style, width, height, 
             renderer.addEventListener('load',({detail})=>prepare(detail.doc,detail.index))
             host.append(renderer)
         }
+        const joined=numbers.joinSections?new FlowMeasure(height):null
         for (const index of numbers.counts.keys()) {
             if (signal.aborted) break
             const targets = chapterTargets.get(index) ?? []
             const needsCount = numbers.counts[index] == null
             const needsWords = numbers.words != null && numbers.words[index] == null
             const needsHeight=sectionHeights!=null&&sectionHeights[index]==null
-            if (numbers.counts[index] === 0 || !needsWords && !needsCount && !needsHeight &&
+            if (numbers.counts[index] === 0 || !joined && !needsWords && !needsCount && !needsHeight &&
                 !targets.some(a => typeof a === 'function')) continue
             const measured=renderer?await measurePaginatedChapter(renderer,index,targets,needsWords):
-                await measureScrollChapter(host,book.sections[index],style,width,height,prepare,targets,needsWords,flowPages)
+                await measureScrollChapter(host,book.sections[index],style,width,height,prepare,targets,needsWords,flowPages,joined)
             if (signal.aborted) break
             const {sectionHeight,chapterPages}=measured
             stable&&=measured.stable
             if (needsCount) numbers.update(index, measured.count??Math.max(1, Math.ceil(sectionHeight / height)))
             if (needsWords) numbers.words[index] = measured.words
-            if(needsHeight)sectionHeights[index]=sectionHeight
+            if(needsHeight||joined)sectionHeights[index]=sectionHeight
             if(measured.hints)(numbers.hints??=[])[index]=measured.hints
-            changed(index, needsCount ? sectionHeight : undefined, chapterPages)
+            changed(index, needsCount||joined ? sectionHeight : undefined, chapterPages)
         }
+        if(joined&&!signal.aborted)numbers.flow=joined.finish(sectionHeights)
         return stable&&!signal.aborted
     } finally {
         renderer?.destroy()
@@ -168,10 +196,10 @@ export async function measurePages({ numbers, createBook, style, width, height, 
 }
 
 async function measurePaginatedChapter(renderer,index,targets,needsWords){
-    await timeout(renderer.goTo({index}),8000)
+    await layoutTimeout(renderer.goTo({index}),8000)
     const content=renderer.getContents()[0]
     if(content?.index!==index)throw Error(t('section_unavailable'))
-    await timeout(content.doc.fonts.ready,1500).catch(()=>{})
+    await layoutTimeout(content.doc.fonts.ready,1500).catch(()=>{})
     await nextFrame()
     const count=renderer.textPages
     if(!count)throw Error(t('empty_section'))
@@ -191,7 +219,7 @@ function measureChapterAnchors(targets, doc, locate) {
     })
 }
 
-async function measureScrollChapter(host, section, style, width, height, prepare, targets, needsWords, flowPages) {
+async function measureScrollChapter(host, section, style, width, height, prepare, targets, needsWords, flowPages,joined) {
     const frame = document.createElement('iframe')
     frame.setAttribute('sandbox', 'allow-same-origin')
     Object.assign(frame.style, { width: Math.min(maxTextWidth,width) + 'px', height: '1px', border: '0' })
@@ -200,23 +228,27 @@ async function measureScrollChapter(host, section, style, width, height, prepare
         const loaded = new Promise(resolve => frame.addEventListener('load', resolve, { once: true }))
         frame.src = src
         host.append(frame)
-        await timeout(loaded, 8000)
+        await layoutTimeout(loaded, 8000)
         const doc = frame.contentDocument
         if (!doc?.body) throw Error(t('section_unavailable'))
         prepare(doc)
         const css = doc.createElement('style')
         css.textContent = style
         doc.head?.append(css)
-        await timeout(doc.fonts.ready, 1500).catch(() => {})
+        await layoutTimeout(doc.fonts.ready, 1500).catch(() => {})
         await nextFrame()
-        const sectionHeight = Math.max(60, doc.body.getBoundingClientRect().height)
-        const cuts=flowPages?lineLayout(doc,sectionHeight,height).cuts:null
+        const measuredHeight = Math.max(60, doc.body.getBoundingClientRect().height)
+        const sectionHeight=joined?Math.ceil(measuredHeight):measuredHeight
+        const layout=flowPages?lineLayout(doc,sectionHeight,height):null
+        const cuts=joined?joined.append(layout.lines,sectionHeight):layout?.cuts
         const chapterPages = measureChapterAnchors(targets, doc, anchor=>{
             const top=typeof anchor==='number'?anchor*sectionHeight:anchor?.getBoundingClientRect?.().top
-            return Number.isFinite(top)?(cuts?locateLinePage(cuts,top):Math.max(0,top)/height):null
+            if(!Number.isFinite(top))return null
+            if(joined)return Math.max(0,top)
+            return cuts?locateLinePage(cuts,top):Math.max(0,top)/height
         })
         const body=doc.body
-        return {sectionHeight,count:cuts?cuts.length-1:undefined,hints:cuts?measureHints(doc,cuts):undefined,
+        return {sectionHeight,count:layout?layout.cuts.length-1:undefined,hints:cuts?measureHints(doc,cuts):undefined,
             chapterPages,stable:layoutSettled(doc),
             words:needsWords?countReadingWords(body.innerText||body.textContent||''):0}
     } finally {

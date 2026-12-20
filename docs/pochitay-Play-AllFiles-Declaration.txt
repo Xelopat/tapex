@@ -1,38 +1,111 @@
-Tapex для Google Play
+Tapex Reader • MANAGE_EXTERNAL_STORAGE • Android 11+
 
-Пакет ru.readex.reader · Разрешение MANAGE_EXTERNAL_STORAGE · Категория «Управление документами» (Document management)
+Рабочая заявка. Пакет для Google Play — ru.tapex.reader. Предлагаемая категория — Document management. Связанный сценарий — автоматическое ведение библиотеки локальных электронных книг. Проверить соответствие финальной сборке до подачи.
 
-Основная функция
-
-Tapex — читалка и библиотека локальных книг и документов. После выдачи доступа приложение автоматически находит поддерживаемые файлы в общей памяти, включая «Загрузки» и доступные съёмные накопители, и добавляет их в библиотеку. Пользователь может открыть найденный файл, поделиться им или удалить его с устройства по явной команде. Поиск и индексация выполняются на устройстве.
-
-Почему нужен доступ ко всем файлам
-
-Системный выбор файлов даёт доступ к выбранным документам или папкам. На Android 11+ он исключает «Загрузки» из папок, к которым можно выдать доступ целиком. Для чужих загрузок MediaStore требует использовать системный выбор. Эти API подходят для открытия выбранной книги. Для автоматического обнаружения новых EPUB, FB2 и других поддерживаемых файлов в разных папках нужен доступ к общей памяти.
-
-Как пользователь выдаёт доступ
-
-В пустой библиотеке пользователь нажимает «Найти книги». Tapex объясняет назначение доступа и открывает системный экран «Доступ ко всем файлам». Пользователь сам включает разрешение. Функция «Открыть файл» через системное окно доступна и без этого разрешения.
-
-English text for Play Console
+ENGLISH • PLAY CONSOLE
 
 Core functionality
 
-Tapex is an offline reader and library for local books and documents. With permission, it automatically finds supported files in shared storage, including Downloads and readable removable storage. Users can open discovered files and explicitly choose to share or delete them. Discovery and indexing run on the device.
+Tapex Reader manages a local library of e-books and documents. When users choose Find books on device, Tapex locates supported files across shared storage, including Download, Documents and accessible removable volumes. It indexes them in place, detects new documents when users return to the library, and lets them browse by folder, open books, edit supported files and confirm deletions. For example, saving a new title in a writable FB2 updates the original file.
 
-Why All files access is needed
+Why all files access is needed
 
-The system picker grants access to selected documents or folders. On Android 11 and later, it excludes Downloads from whole-folder grants. MediaStore requires the system picker for downloads created by other apps. These APIs can open a selected book. All files access supports automatic discovery of new EPUB, FB2, and other supported files across shared storage.
+Books arrive through browsers, file managers and other apps in different folders. Android 11+ prevents a folder picker from granting the entire Download directory or the root of primary shared storage. Access to downloads created by other apps through MediaStore requires the Storage Access Framework. A file picker can open an existing book. It cannot grant ongoing discovery of future files across those locations. App-private storage would require importing copies and would not track the original documents.
 
-User consent
+Permission flow and data use
 
-In the empty library, the user taps Find Books. Tapex explains the purpose of the permission and opens Android's All files access settings. The user chooses whether to grant access. The system file picker remains available to open individual files without this permission.
+Users can open a file or connect a folder without granting All files access. Choosing Find books on device shows an explanation, a single-folder option and a close button before Android settings. Users select which formats to index and can exclude folders. Scanning and indexing run on the device. Granting storage access alone does not enable cloud sync. Optional Google Drive sync requires a separate connection and can include library metadata and, if enabled, book files. Users can turn off scanning in Settings → Folders and scanning or revoke access in Android settings. No sign-in is required for local library management.
 
-Что показать в видео для проверки
+Short version for a limited field
 
-1. Положить тестовую книгу EPUB в «Загрузки» и открыть Tapex с пустой библиотекой.
-2. Нажать «Найти книги», показать пояснение внутри Tapex и включить разрешение на системном экране.
-3. Вернуться в Tapex и открыть книгу, автоматически найденную в «Загрузках».
-4. Добавить другой тестовый файл в «Загрузки» через файловый менеджер. Вернуться в библиотеку и показать, что новая книга появилась при обновлении библиотеки.
+Tapex indexes and manages e-books in place across Download, Documents and other shared folders. Users can edit supported originals and discover newly added books on return. SAF cannot grant the whole Download folder on Android 11+, and MediaStore requires SAF for other apps’ downloads. Users explicitly enable device-wide scanning. Opening one file or connecting one folder remains available without it.
 
-Правила Google Play о доступе ко всем файлам — https://support.google.com/googleplay/android-developer/answer/10467955?hl=ru · Декларация разрешений — https://support.google.com/googleplay/android-developer/answer/9214102?hl=ru · Ограничения системного выбора папок — https://developer.android.com/training/data-storage/shared/documents-files#directory-access-restrictions · Доступ к чужим загрузкам через MediaStore — https://developer.android.com/training/data-storage/shared/media
+Request for manual review
+
+Dear Google Play review team,
+
+Please consider Tapex Reader under the document management use case. We would appreciate a manual review of the local library workflow, especially what happens when another app adds a document after the initial scan.
+
+Imagine a reader who has transferred years of e-books to a new phone. A browser saved some books in Download. Others are in Documents and nested folders copied from a computer. The reader knows the titles but has no reliable list of directories. Asking them to find every file first defeats the purpose of the library.
+
+Tapex locates compatible documents, indexes them where they are, groups identical copies and shows their separate paths. The user can choose the primary copy and write supported edits back to an original. On returning to the library, the reader can discover new downloads without repeating the import. These functions are available from the local library without creating an account.
+
+We use Android’s document picker when a reader selects one file or an eligible folder. That grant does not cover unknown locations, the whole Download directory or the primary storage root on Android 11 and later. MediaStore cannot provide independent access to other apps’ downloads. Importing documents into private storage would duplicate the collection, leave edits disconnected from the source files and miss later arrivals.
+
+On first launch the user can choose Open file or Choose folder without granting All files access. Choosing Find books on device explains the broader permission and offers a single-folder alternative before Android settings opens. Readers select formats, can exclude folders and can revoke access in Android settings. Indexing runs locally. Storage permission alone does not connect Google Drive or enable cloud uploads. Editing a document requires a user action.
+
+Please try the steps below with ordinary test files. The two paths for Alice and the change to Frankenstein’s original FB2 illustrate why access to the files in their existing locations matters to our users. Thank you for taking the time to review this workflow.
+
+Xelopat · Tapex Reader
+xelopat@gmail.com
+https://tapex-reader.ru/
+https://tapex-reader.ru/privacy.html
+
+Reviewer steps · no account required
+
+1. On Android 11 or later, place an FB2 in Download/Alice.fb2 and an exact copy in Books/Fiction/Alice-copy.fb2. Place two different FB2 books in Documents/Reading and Books/Fiction. Use disposable files you own. The titles below refer to our sample files.
+2. On a clean launch, tap Find books on device. Inspect the disclosure. Dismiss it to use Open file or Choose folder without broad access.
+3. Choose Find books on device again, then Open Android settings. Allow access, return, keep FB2 selected and tap Find books. Expect three titles from four files.
+4. Choose ⋮ on Alice → Files → Book files · 2. Verify that both paths are listed. Close the dialog.
+5. Put Tapex in the background. Add another distinct FB2 to Download using another app or a computer. Reopen Tapex. A fourth title appears without a new picker grant.
+6. On the new test book choose ⋮ → Files → Edit. Append “ 1818” to the title, then choose Write to file. Check the original file’s book-title element outside Tapex. There are still four titles.
+7. To revoke access, open Android Settings → Apps → Special app access → All files access → Tapex Reader and switch it off. System labels may vary.
+
+Suggested store listing • include prominently if the final app supports this flow
+
+Manage your local e-book library across folders. Find new books in Downloads and Documents, browse by folder, and edit supported originals in place. Choose one file or folder, or enable optional device-wide scanning. Local reading and library management work offline.
+
+Optional clarification if a reviewer asks about the picker
+
+The difference is visible when a third document arrives after the first scan. With a single-file grant the new document is outside the previous grant. Android does not offer a tree grant covering the whole Download directory. Tapex therefore cannot maintain that part of the library automatically under the picker-only flow. The debug video demonstrates discovery and copies. Separate screenshots document the new file and edit. Record all steps on the release build before submission.
+
+РУССКИЙ ТЕКСТ
+
+Назначение
+
+Tapex Reader ведёт локальную библиотеку электронных книг и документов. По команде «Найти книги на устройстве» приложение находит поддерживаемые документы в общей памяти, включая «Загрузки», Documents и доступные съёмные накопители. После возвращения в библиотеку Tapex проверяет появление новых книг. Пользователь может просматривать папки, читать книги, изменять поддерживаемые исходные документы и подтверждать удаление. При сохранении названия в доступном для записи FB2 меняется сам файл.
+
+Ограничения системного выбора
+
+Книги попадают в разные папки через браузер, файловые менеджеры и другие приложения. На Android 11+ системный выбор папки не позволяет предоставить постоянный доступ ко всей папке Download или корню основного общего хранилища. Для доступа через MediaStore к загрузкам других приложений требуется системный выбор. Предоставление доступа к одному файлу не распространяется на будущие загрузки. Копирование в закрытый каталог приложения не позволит отслеживать изменения оригиналов.
+
+Управление доступом
+
+По запросу «Найти книги на устройстве» Tapex показывает пояснение и возможность закрыть окно, выбрать «Только одна папка» или перейти в настройки Android. Разрешение выдаёт пользователь на системном экране Android. После возврата он выбирает форматы. Индекс создаётся локально. Само разрешение не включает облачный обмен. Подключение Google Диска выполняется отдельно, в том числе для передачи сведений о книгах и, по выбору пользователя, самих файлов. Поиск по устройству можно отключить в настройках папок и сканирования. Системное разрешение отзывается отдельно. Отдельно открыть файл или подключить папку можно без полного доступа.
+
+Для описания в магазине
+
+Управляйте библиотекой электронных книг прямо в папках устройства. Tapex находит новые книги в «Загрузках» и Documents, показывает их по папкам и позволяет редактировать поддерживаемые файлы. Откройте один файл, подключите папку или включите поиск по всему устройству. Локальная библиотека работает без регистрации и интернета.
+
+Справочные материалы для подготовки заявки
+
+Google Play • All files access
+https://support.google.com/googleplay/android-developer/answer/10467955
+Google Play • Permissions Declaration Form и видео
+https://support.google.com/googleplay/android-developer/answer/9214102
+Android • ограничения ACTION_OPEN_DOCUMENT_TREE
+https://developer.android.com/training/data-storage/shared/documents-files#directory-access-restrictions
+Android • доступ к загрузкам других приложений
+https://developer.android.com/training/data-storage/shared/media
+
+Ссылки на код для ревьюера
+
+Для предварительного просмотра приведены ссылки на main. В подаваемой заявке замени main на SHA проверенного коммита, из которого сделан пакет. Проверь номера строк, приложи SHA-256 отправляемого файла и ссылку на видео без авторизации.
+
+Device-wide discovery and filtering of accessible volumes
+https://github.com/Xelopat/readex/blob/main/app/src/main/java/ru/readex/reader/BookIndex.java#L40-L127
+
+Identification of duplicate files by content
+https://github.com/Xelopat/readex/blob/main/app/src/main/java/ru/readex/reader/BookIndex.java#L157-L170
+
+Directory listings and supported document types
+https://github.com/Xelopat/readex/blob/main/app/src/main/java/ru/readex/reader/BookFolders.java#L29-L73
+
+Alternative folder-only workflow using a persisted SAF grant
+https://github.com/Xelopat/readex/blob/main/app/src/main/java/ru/readex/reader/BookTreeSources.java#L47-L57
+
+Acceptance criteria for the recording
+Show the permission explanation before opening Android settings. First decline and open one document with the system picker. Then enable discovery and show both paths of a duplicate. Return after adding a new file from outside the app. Edit that disposable file and check the same original in another app. Revoke broad access, restart and open a document using the picker. Keep Drive disconnected for the entire recording.
+
+Google Play policy
+https://support.google.com/googleplay/android-developer/answer/10467955

@@ -10,7 +10,7 @@ import java.util.Set;
 
 final class CatalogRules {
     static final String DEFAULT_EXTENSIONS = "pdf txt md html htm xhtml doc docx odt rtf chm rar";
-    static final String DEFAULT_FOLDERS = "База Домофонов";
+    static final String DEFAULT_FOLDERS = "";
 
     final String extensions;
     final String folders;
@@ -65,6 +65,11 @@ final class CatalogRules {
 
     boolean allows(Book book) {
         return allowsExtension(book.name) && !blocksFolder(parentPath(book));
+    }
+
+    boolean visibleInLibrary(Context context,Book book) {
+        // Scan exclusions must not hide an explicit cloud, ZIP or catalog import.
+        return allows(book)||BookImport.isCatalogCopy(context,book)||LibraryTransfer.isStored(context,book);
     }
 
     boolean blocksFolder(String absolutePath) {

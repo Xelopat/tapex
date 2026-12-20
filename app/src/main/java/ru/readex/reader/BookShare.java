@@ -39,7 +39,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 public final class BookShare extends ContentProvider {
-    private static final String AUTHORITY="ru.readex.reader.share";
+    private static final String AUTHORITY=BuildConfig.APPLICATION_ID+".share";
     private static final long TOKEN_LIFETIME=24*60*60*1000L;
 
     private static SharedPreferences shares(Context context){

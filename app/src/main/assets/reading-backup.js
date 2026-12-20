@@ -117,7 +117,10 @@ export function linkReadingContent(storage,key,digest){
     const source=storage.getItem('reading-source:'+digest)
     if(source&&source!==key&&positionKey.test(source)&&source.startsWith('position:')&&memberOf(source)===memberOf(key)){
         const value=storage.getItem(source)
-        if(value!==null&&(changed||storage.getItem(key)===null))changes.set(key,value)
+        // A duplicate path can still hold a position from before the last sync.
+        // Switching copies is not an edit of the shared position.
+        const paired=storage.getItem('tapex-cloud-v1')||storage.getItem('tapex-cloud-paused')
+        if(value!==null&&(changed||storage.getItem(key)===null||paired))changes.set(key,value)
         relocateNotes(storage,changes,source,key)
         stageElapsed(storage,changes,source,key)
     }
@@ -210,7 +213,7 @@ export function exportReadingBackup(storage){
     return records
 }
 
-export function readLibraryNotes(storage){
+export function readLibraryNotes(storage,{includeBookmarks=false}={}){
     const records={}, groups=new Map()
     for(let i=0;i<storage.length;i++){
         const key=storage.key(i)
@@ -218,7 +221,7 @@ export function readLibraryNotes(storage){
         try{
             const values=JSON.parse(storage.getItem(key))
             if(!Array.isArray(values))continue
-            const notes=values.filter(value=>bookmark(value)&&(value.note?.trim()||value.quote?.trim()||tagsOf(value.tags).length))
+            const notes=values.filter(value=>bookmark(value)&&(includeBookmarks||value.note?.trim()||value.quote?.trim()||tagsOf(value.tags).length))
             if(!notes.length)continue
             // Old releases copied notes for every URI. Group verified aliases
             // without modifying the original storage during a read or export.
@@ -336,7 +339,15 @@ export function importReadingBackup(storage,records,revision,preferLocal=false,b
             else if(preferLocal)merged=current
         }
         const next=JSON.stringify(merged)
-        if(previous!==next)changes.set(key,next)
+        if(previous!==next){
+            changes.set(key,next)
+            if(elapsedKey.test(key)){
+                // Imported lifetime is a snapshot, not another reading session.
+                const marker='tapex-import:'+key
+                const old=Number(storage.getItem(marker))||0
+                changes.set(marker,String(old+Math.max(0,merged-(Number(previous)||0))))
+            }
+        }
     }
     changes.set(readingBackupRevision,revision)
     writeChanges(storage,changes)

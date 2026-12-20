@@ -255,6 +255,33 @@ class Surface extends Activity {
         return label;
     }
 
+    // Keep the original editor attached until a dirty draft has been dealt with.
+    // Key handling is the fallback before API 33. Modern dialogs use their own dispatcher.
+    @android.annotation.SuppressLint("GestureBackNavigation")
+    void protectEdits(AlertDialog editor,java.util.function.BooleanSupplier dirty,boolean cancelButton){
+        Runnable leave=()->{
+            if(!dirty.getAsBoolean()){editor.dismiss();return;}
+            dialog().setTitle(R.string.discard_changes)
+                .setNegativeButton(R.string.keep_editing,null)
+                .setPositiveButton(R.string.discard,(d,w)->editor.dismiss()).show();
+        };
+        editor.setCanceledOnTouchOutside(false);
+        if(cancelButton)editor.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v->leave.run());
+        if(Build.VERSION.SDK_INT>=33){
+            editor.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,leave::run);
+        }else editor.setOnKeyListener((d,key,event)->{
+            if(key!=android.view.KeyEvent.KEYCODE_BACK)return false;
+            if(event.getAction()==android.view.KeyEvent.ACTION_UP&&!event.isCanceled())leave.run();
+            return true;
+        });
+    }
+
+    float panelDim(float normal){
+        // A dimmed taskbar must still contrast with the system's dark keys.
+        return buttonBacking&&appearance.dark?Math.min(normal,.18f):normal;
+    }
+
     void showBottomDialog(AlertDialog dialog){
         dialog.show();
         Window window=dialog.getWindow();
@@ -263,7 +290,7 @@ class Surface extends Activity {
         background.setColor(appearance.paper);
         background.setCornerRadius(dp(20));
         window.setBackgroundDrawable(background);
-        window.setDimAmount(.32f);
+        window.setDimAmount(panelDim(.32f));
         WindowManager.LayoutParams params=window.getAttributes();
         params.y=dp(10);
         params.width=dp(Math.min(480,getResources().getConfiguration().screenWidthDp-20));
@@ -281,6 +308,7 @@ class Surface extends Activity {
                 panel.setColor(appearance.paper);
                 panel.setCornerRadius(dp(12));
                 alert.getWindow().setBackgroundDrawable(panel);
+                if(buttonBacking&&appearance.dark)alert.getWindow().setDimAmount(panelDim(.32f));
                 View decor=alert.getWindow().getDecorView();
                 decor.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener(){
                     @Override public boolean onPreDraw(){
@@ -296,6 +324,21 @@ class Surface extends Activity {
 
     private void paintDialog(AlertDialog alert,View decor){
         paintTree(decor,true);
+        // Some Android themes wrap stacked actions in a ScrollView with a
+        // one-button minimum. Reserve their measured height before the first
+        // frame so that the content scrolls instead of hiding the last action.
+        for(int id:new int[]{AlertDialog.BUTTON_POSITIVE,AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_NEUTRAL}){
+            View action=alert.getButton(id);
+            if(action==null||action.getVisibility()!=View.VISIBLE)continue;
+            for(android.view.ViewParent parent=action.getParent();parent instanceof View&&parent!=decor;parent=parent.getParent()){
+                if(!(parent instanceof android.widget.ScrollView))continue;
+                android.widget.ScrollView actions=(android.widget.ScrollView)parent;
+                int wanted=actions.getChildAt(0).getMeasuredHeight()+actions.getPaddingTop()+actions.getPaddingBottom();
+                if(wanted>actions.getHeight())actions.setMinimumHeight(Math.min(wanted,decor.getHeight()/3));
+                break;
+            }
+            break;
+        }
         if(alert.getListView()!=null)alert.getListView().setOnScrollListener(new AbsListView.OnScrollListener(){
             @Override public void onScrollStateChanged(AbsListView view,int state){}
             @Override public void onScroll(AbsListView view,int first,int visible,int total){paintTree(view,true);}
@@ -322,12 +365,74 @@ class Surface extends Activity {
 
     private void paintSurface(){
         surfaceRoot.setBackground(appearance.background(getResources()));
+        paintSurfaceBars();
+    }
+    @Override public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);
+        if(focused&&surfaceRoot!=null)paintSurfaceBars();
+        if(focused&&surfaceRoot!=null&&(this instanceof LibraryActivity||this instanceof ReaderActivity)
+            &&getApplication() instanceof TapexApplication)((TapexApplication)getApplication()).offer(this);
+    }
+    // On Android 15+ the three-button taskbar can keep the system theme's
+    // icons even when the window requests the opposite tint. Match both the
+    // requested icons and their backing to that theme, only in its tappable area.
+    private final android.graphics.drawable.ColorDrawable buttonBar=new android.graphics.drawable.ColorDrawable();
+    private final android.graphics.Rect buttonInsets=new android.graphics.Rect();
+    private View buttonRoot;
+    private boolean buttonBacking;
+
+    boolean observeButtons(View root,WindowInsets insets){
+        if(Build.VERSION.SDK_INT<35)return false;
+        if(buttonRoot!=root){
+            buttonRoot=root;
+            root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->sizeButtonBar());
+        }
+        android.graphics.Insets nav=insets.getInsets(WindowInsets.Type.navigationBars());
+        android.graphics.Insets taps=insets.getInsets(WindowInsets.Type.tappableElement());
+        boolean hadButtons=hasButtons();
+        buttonInsets.set(Math.min(nav.left,taps.left),0,Math.min(nav.right,taps.right),Math.min(nav.bottom,taps.bottom));
+        sizeButtonBar();
+        return hadButtons!=hasButtons();
+    }
+
+    private boolean hasButtons(){
+        return buttonInsets.bottom>0||buttonInsets.left>0||buttonInsets.right>0;
+    }
+
+    private void sizeButtonBar(){
+        if(buttonRoot==null)return;
+        int w=buttonRoot.getWidth(),h=buttonRoot.getHeight();
+        if(buttonInsets.bottom>0)buttonBar.setBounds(0,h-buttonInsets.bottom,w,h);
+        else if(buttonInsets.left>0)buttonBar.setBounds(0,0,buttonInsets.left,h);
+        else buttonBar.setBounds(w-buttonInsets.right,0,w,h);
+    }
+
+    boolean navigationIcons(View root,int paper,boolean light){
+        if(Build.VERSION.SDK_INT<35)return light;
+        boolean buttons=hasButtons();
+        boolean systemLight=!getResources().getConfiguration().isNightModeActive();
+        boolean backing=buttons&&light!=systemLight;
+        if(backing)buttonBar.setColor(ReadingAppearance.mix(paper,systemLight?Color.WHITE:Color.BLACK,.72f));
+        if(backing!=buttonBacking){
+            buttonBacking=backing;
+            if(backing)root.getOverlay().add(buttonBar);
+            else root.getOverlay().remove(buttonBar);
+        }
+        return buttons?systemLight:light;
+    }
+
+    private void paintSurfaceBars(){
         getWindow().setStatusBarColor(Build.VERSION.SDK_INT>=30?Color.TRANSPARENT:appearance.paper);
-        getWindow().setNavigationBarColor(appearance.paper);
+        // The opaque decor layer can cover the backing drawn in the root overlay.
+        // Match its tint to the system icons only in three-button mode.
+        boolean lightNavigation=navigationIcons(surfaceRoot,appearance.paper,!appearance.dark);
+        getWindow().setNavigationBarColor(buttonBacking?buttonBar.getColor():appearance.paper);
         if(Build.VERSION.SDK_INT>=30){
             WindowInsetsController bars=getWindow().getInsetsController();
             int flags=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-            if(bars!=null)bars.setSystemBarsAppearance(appearance.dark?0:flags,flags);
+            int icons=(appearance.dark?0:WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS)|
+                (lightNavigation?WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS:0);
+            if(bars!=null)bars.setSystemBarsAppearance(icons,flags);
         }else getWindow().getDecorView().setSystemUiVisibility(appearance.dark?0:
             View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
     }
@@ -337,11 +442,14 @@ class Surface extends Activity {
     void mount(View root,boolean keyboardInsets) {
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
+            // The system contrast scrim otherwise obscures our three-button backing.
+            if(Build.VERSION.SDK_INT>=35)getWindow().setNavigationBarContrastEnforced(false);
             root.setOnApplyWindowInsetsListener((v, insets) -> {
                 int types=WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout();
                 if(keyboardInsets)types|=WindowInsets.Type.ime();
                 android.graphics.Insets bars = insets.getInsets(types);
                 v.setPadding(bars.left,bars.top,bars.right,bars.bottom);
+                if(keyboardInsets&&observeButtons(v,insets)&&surfaceRoot!=null)paintSurfaceBars();
                 return insets;
             });
         }

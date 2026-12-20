@@ -30,7 +30,7 @@ final class CatalogResults extends LinearLayout {
     private final ReadingAppearance a;
     private final EditText input;
     private final LinearLayout bar;
-    private final ImageButton gear;
+    private final TextView sourceSelector;
     private final TextView status;
     private final ProgressBar busy;
     private final ListView list;
@@ -62,10 +62,18 @@ final class CatalogResults extends LinearLayout {
         ImageButton go=host.iconButton(R.drawable.library_search,host.getString(R.string.net_find),this::submit);
         go.setBackground(host.buttonBackground(Color.TRANSPARENT,a.pressed,12));
         box.addView(go,dp(48),dp(48));bar.addView(box,new LayoutParams(0,-2,1));
-        gear=host.iconButton(R.drawable.library_settings,host.getString(R.string.net_manage),settings);
-        LayoutParams gearParams=new LayoutParams(dp(50),dp(50));gearParams.setMarginStart(dp(8));
-        bar.addView(gear,gearParams);
         addView(bar,new LayoutParams(-1,-2));
+        sourceSelector=label(15);
+        sourceSelector.setGravity(Gravity.CENTER_VERTICAL);
+        sourceSelector.setMinHeight(dp(48));
+        sourceSelector.setPadding(dp(6),0,dp(6),0);
+        sourceSelector.setTextColor(a.accent);
+        sourceSelector.setBackground(host.buttonBackground(Color.TRANSPARENT,a.pressed,12));
+        android.graphics.drawable.Drawable arrow=host.getDrawable(R.drawable.library_disclosure).mutate();
+        arrow.setTint(a.accent);
+        sourceSelector.setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,arrow,null);
+        sourceSelector.setOnClickListener(v->settings.run());
+        addView(sourceSelector,new LayoutParams(-1,-2));
         busy=new ProgressBar(host,null,android.R.attr.progressBarStyleHorizontal);
         busy.setIndeterminate(true);busy.setIndeterminateTintList(ColorStateList.valueOf(a.accent));
         addView(busy,new LayoutParams(-1,dp(6)));
@@ -87,6 +95,8 @@ final class CatalogResults extends LinearLayout {
         });
         addView(list,new LayoutParams(-1,0,1));
     }
+
+    void sourceCount(int count){sourceSelector.setText(host.getString(R.string.net_source_count,count));}
 
     private int dp(int size){return host.dp(size);}
     private TextView label(int size){
@@ -116,11 +126,15 @@ final class CatalogResults extends LinearLayout {
             position.first=list.getFirstVisiblePosition();position.top=list.getChildAt(0).getTop();
         }
     }
+    void prefill(String text){
+        input.setText(text);input.setSelection(text.length());
+        focus();
+    }
     void show(Position pos,String term,Consumer<String> search,boolean global,boolean expanded){
         this.search=search;position=pos;scrolling=false;delayed=null;
         setVisibility(VISIBLE);
         bar.setVisibility(search==null?GONE:VISIBLE);
-        gear.setVisibility(global?VISIBLE:GONE);
+        sourceSelector.setVisibility(global?VISIBLE:GONE);
         input.setHint(global?R.string.net_hint:R.string.net_search);
         input.setText(term);input.setSelection(term.length());
         list.setVisibility(expanded?VISIBLE:GONE);

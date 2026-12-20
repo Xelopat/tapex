@@ -16,7 +16,7 @@ final class ShelfOrderDialog extends ListView {
     private final Surface host;
     private final CoverLoader covers;
     private final CatalogRules rules;
-    private final List<Book> books;
+    private final List<Item> books;
     private final BaseAdapter rows=new Rows();
     private Line floating;
     private int origin,slot;
@@ -24,12 +24,28 @@ final class ShelfOrderDialog extends ListView {
     private long lastFrame;
 
     static void show(Surface host,List<Book> books,CoverLoader covers,CatalogRules rules,String focusId,Consumer<List<Book>> save){
+        List<Item> items=new ArrayList<>();
+        for(Book b:books)items.add(new Item(b.identity,b.displayTitle(),byline(host,b),b));
+        edit(host,items,covers,rules,focusId,order->{
+            List<Book> sorted=new ArrayList<>();
+            for(Item item:order)sorted.add(item.cover);
+            save.accept(sorted);
+        });
+    }
+    static final class Item {
+        final String key,title,detail;
+        final Book cover;
+        Item(String key,String title,String detail,Book cover){
+            this.key=key;this.title=title;this.detail=detail;this.cover=cover;
+        }
+    }
+    static void edit(Surface host,List<Item> books,CoverLoader covers,CatalogRules rules,String focusId,Consumer<List<Item>> save){
         ShelfOrderDialog editor=new ShelfOrderDialog(host,books,covers,rules);
         host.dialog().setTitle(R.string.arrange_shelf).setView(editor)
-            .setPositiveButton(R.string.save,(d,w)->save.accept(editor.books))
+            .setPositiveButton(R.string.save,(d,w)->{if(!editor.books.equals(books))save.accept(editor.books);})
             .setNegativeButton(R.string.cancel,null).show();
         if(focusId!=null)for(int i=0;i<books.size();i++){
-            if(!focusId.equals(books.get(i).identity))continue;
+            if(!focusId.equals(books.get(i).key))continue;
             editor.setSelectionFromTop(i,0);
             break;
         }
@@ -42,7 +58,7 @@ final class ShelfOrderDialog extends ListView {
         return host.getString(R.string.volume_number,volume)+" — "+author;
     }
 
-    private ShelfOrderDialog(Surface host,List<Book> books,CoverLoader covers,CatalogRules rules){
+    private ShelfOrderDialog(Surface host,List<Item> books,CoverLoader covers,CatalogRules rules){
         super(host);
         this.host=host;
         this.covers=covers;
@@ -131,7 +147,7 @@ final class ShelfOrderDialog extends ListView {
         books.add(to,books.remove(from));
         // Retarget only crossed neighbours. Their old screen positions include any unfinished animation.
         int first=getFirstVisiblePosition();
-        Map<Book,Float> tops=new HashMap<>();
+        Map<Item,Float> tops=new HashMap<>();
         for(int i=0;i<getChildCount();i++){
             Line row=(Line)getChildAt(i);
             tops.put(row.book,row.getY());
@@ -168,7 +184,7 @@ final class ShelfOrderDialog extends ListView {
 
     private final class Rows extends BaseAdapter {
         public int getCount(){return books.size();}
-        public Book getItem(int position){return books.get(position);}
+        public Item getItem(int position){return books.get(position);}
         public long getItemId(int position){return position;}
         public View getView(int position,View recycled,ViewGroup parent){
             Line line=recycled==null?new Line():(Line)recycled;
@@ -180,7 +196,7 @@ final class ShelfOrderDialog extends ListView {
     private final class Line extends LinearLayout {
         final TextView name,number,author;
         final ImageView cover;
-        Book book;
+        Item book;
         Line(){
             super(host);
             setGravity(Gravity.CENTER_VERTICAL);
@@ -221,10 +237,11 @@ final class ShelfOrderDialog extends ListView {
             book=books.get(index);
             setAlpha(floating!=null&&floating!=this&&floating.book==book?0f:1f);
             number.setText(String.valueOf(index+1));
-            name.setText(book.displayTitle());
-            author.setText(byline(host,book));
-            covers.bind(cover,book,rules);
-            setContentDescription((index+1)+". "+book.displayTitle()+", "+author.getText());
+            name.setText(book.title);
+            author.setText(book.detail);
+            if(book.cover!=null)covers.bind(cover,book.cover,rules);
+            else {cover.setTag(null);cover.setImageDrawable(null);}
+            setContentDescription((index+1)+". "+book.title+", "+author.getText());
         }
         void slideFrom(float top){
             if(!ValueAnimator.areAnimatorsEnabled())return;
@@ -244,7 +261,7 @@ final class ShelfOrderDialog extends ListView {
             if(i<0||to<0||to>=books.size())return false;
             move(i,to);
             smoothScrollToPosition(to);
-            announceForAccessibility(books.get(to).displayTitle()+", "+(to+1));
+            announceForAccessibility(books.get(to).title+", "+(to+1));
             return true;
         }
     }

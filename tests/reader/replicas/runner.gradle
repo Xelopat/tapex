@@ -1,0 +1,7 @@
+// Only the isolated test build gets this Instrumentation entry point.
+gradle.beforeProject { project ->
+    project.pluginManager.withPlugin("com.android.application") {
+        project.android.defaultConfig.testInstrumentationRunner = "ru.readex.reader.ReplicaTest"
+        project.android.sourceSets.androidTest.java.srcDir(project.rootProject.file("tests/reader/replicas"))
+    }
+}

@@ -1,6 +1,6 @@
 import {locale,t} from './i18n.js'
 import {elapsedLabel} from './reading-pace.js'
-import {dayKey,shiftDay,weekStart,monthStart,summarize,goalProgress,validGoal} from './reading-journal.js'
+import {dayKey,shiftDay,weekStart,monthStart,summarize} from './reading-journal.js'
 
 const $=id=>document.getElementById(id)
 const duration=ms=>ms?elapsedLabel(ms):t('calendar_empty')
@@ -66,49 +66,6 @@ export function connectCalendar(journal,showDialog){
         else notes.push(t('calendar_info'))
         $('calendar-trend').textContent=notes.join('\n')
     }
-    const goalButton=$('open-goal'),editor=$('goal-editor'),input=$('goal-minutes')
-    const presets=$('goal-presets').children
-    function paintGoal(){
-        // The goal is always for today, even when browsing previous months.
-        const ms=days.get(dayKey(today))?.ms??0
-        const goal=journal.goal,progress=goalProgress(ms,goal)
-        goalButton.classList.toggle('enabled',!!progress)
-        goalButton.classList.toggle('complete',!!progress?.complete)
-        $('goal-name').textContent=t(progress?'goal_today':'goal_title')
-        const value=progress?t('goal_progress',progress.minutes,goal):t('goal_set')
-        $('goal-value').textContent=value
-        goalButton.setAttribute('aria-label',[t('goal_title'),value,progress?.complete?t('goal_complete'):''].join(' ').trim())
-        $('goal-ring').style.strokeDasharray=(progress?.fraction??0)*100+' 100'
-    }
-    function checkGoal(){
-        const value=input.valueAsNumber,ok=validGoal(value)&&value>0
-        $('goal-save').disabled=!ok
-        $('goal-info').textContent=t(ok?'goal_info':'goal_range')
-        input.setAttribute('aria-invalid',String(!ok))
-        for(const button of presets)button.setAttribute('aria-pressed',String(Number(button.textContent)===value))
-        return ok
-    }
-    goalButton.onclick=()=>{
-        input.value=journal.goal||30
-        $('goal-off').hidden=!journal.goal
-        checkGoal()
-        showDialog(editor)
-    }
-    input.oninput=checkGoal
-    for(const button of presets)button.onclick=()=>{
-        input.value=button.textContent
-        checkGoal()
-    }
-    function saveGoal(value){
-        journal.goal=value
-        paintGoal()
-        editor.close()
-    }
-    $('goal-off').onclick=()=>saveGoal(0)
-    $('goal-form').onsubmit=event=>{
-        event.preventDefault()
-        if(checkGoal())saveGoal(input.valueAsNumber)
-    }
     let midnightTimer
     function refresh(){
         clearTimeout(midnightTimer)
@@ -116,7 +73,6 @@ export function connectCalendar(journal,showDialog){
         if(+selected===+today)selected=date
         today=date
         days=journal.snapshot()
-        paintGoal()
         const midnight=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1)
         midnightTimer=setTimeout(()=>{refresh();paint()},midnight-now+100)
     }

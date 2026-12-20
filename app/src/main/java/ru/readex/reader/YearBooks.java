@@ -45,7 +45,6 @@ final class YearBooks extends FrameLayout {
             rows[i]=new Row();
             addView(rows[i],new LayoutParams(-1,-2,Gravity.CENTER_VERTICAL));
         }
-        setOnClickListener(v->{manual=true;settle(1);});
     }
     void bind(Collection<Book> items){
         cancelSlide();
@@ -68,6 +67,7 @@ final class YearBooks extends FrameLayout {
         manual=holding=false;
         index=0;
         setClickable(pages.size()>1);
+        setFocusable(pages.size()>1);
         populate();
         schedule();
     }
@@ -164,6 +164,14 @@ final class YearBooks extends FrameLayout {
         populate();
         schedule();
     }
+    @Override public boolean performClick(){
+        if(pages.size()<2)return false;
+        super.performClick();
+        manual=true;
+        settle(1);
+        return true;
+    }
+
     @Override public boolean onTouchEvent(MotionEvent event){
         if(pages.size()<2)return false;
         float dx=event.getX()-downX,dy=event.getY()-downY;
@@ -239,7 +247,7 @@ final class YearBooks extends FrameLayout {
             volumes.setVisibility(group?VISIBLE:GONE);
             if(group)volumes.setText(host.getString(R.string.volumes_count,books.size()));
             count.setVisibility(pages.size()>1?VISIBLE:GONE);
-            count.setText((page+1)+" / "+pages.size());
+            count.setText(host.getString(R.string.number_ratio,page+1,pages.size()));
             host.yearCovers(cover,books);
         }
     }

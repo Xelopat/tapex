@@ -20,10 +20,10 @@ final class BookFileEditor {
     static final class Draft implements AutoCloseable {
         final Book original,updated;
         final File target,temp;
-        final String before,after,member,originalFileHash;
+        final String before,after,member,originalFileHash,editedFileHash;
         final long modified,size;
-        Draft(Book original,Book updated,File target,File temp,String before,String after,String member,String originalFileHash){
-            this.originalFileHash=originalFileHash;
+        Draft(Book original,Book updated,File target,File temp,String before,String after,String member,String originalFileHash,String editedFileHash){
+            this.originalFileHash=originalFileHash;this.editedFileHash=editedFileHash;
             this.original=original;this.updated=updated;this.target=target;this.temp=temp;
             this.before=before;this.after=after;this.member=member;
             modified=target.lastModified();size=target.length();
@@ -88,7 +88,7 @@ final class BookFileEditor {
             require(file.lastModified()==modified&&file.length()==size);
             Book updated=new Book(book.name,book.location,result.title,result.author,temp.lastModified(),temp.length(),fingerprint(editedFileHash),
                     result.series,result.volume,"",book.addedAt).withOpenedAt(book.openedAt);
-            return new Draft(book,updated,file,temp,before,after,member,originalFileHash);
+            return new Draft(book,updated,file,temp,before,after,member,originalFileHash,editedFileHash);
         }catch(Exception|Error failure){temp.delete();throw failure;}
     }
 

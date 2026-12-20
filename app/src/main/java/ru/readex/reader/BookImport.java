@@ -171,10 +171,18 @@ final class BookImport {
     static Book downloadedFile(Context context,Book source){
         if(!source.isDocument())return null;
         Uri uri=Uri.parse(source.location);
-        if(!MediaStore.AUTHORITY.equals(uri.getAuthority()))return null;
+        // The Downloads picker uses msf:<MediaStore id>. A numeric Downloads
+        // provider id is a different namespace and must never be guessed.
+        if("com.android.providers.downloads.documents".equals(uri.getAuthority())){
+            String id=uri.getLastPathSegment();
+            if(id==null||!id.matches("msf:[0-9]{1,19}"))return null;
+            try{uri=MediaStore.Files.getContentUri("external",Long.parseLong(id.substring(4)));}
+            catch(NumberFormatException invalid){return null;}
+        }else if(!MediaStore.AUTHORITY.equals(uri.getAuthority())||uri.getLastPathSegment()==null||
+                !uri.getLastPathSegment().matches("[0-9]{1,19}"))return null;
         try(Cursor row=context.getContentResolver().query(uri,
                 new String[]{MediaStore.MediaColumns.DATA},null,null,null)){
-            if(row==null||!row.moveToFirst()||row.isNull(0))return null;
+            if(row==null||row.getCount()!=1||!row.moveToFirst()||row.isNull(0))return null;
             File root=Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).getCanonicalFile();
             File file=new File(row.getString(0)).getCanonicalFile();
             if(!file.toPath().startsWith(root.toPath())||!file.getName().equals(source.name)||

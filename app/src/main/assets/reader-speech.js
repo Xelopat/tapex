@@ -296,29 +296,7 @@ function chapterBoundaries(doc,targets){
     return {startsChapter,ordered}
 }
 
-// Limit costly recognition to the spoken page and two upcoming pages with text.
-// Empty pages must never block the voice waiting for an unreachable cursor.
-export function speechWindow(signal){
-    const queued=[]
-    let spoken=-1,resume
-    signal.addEventListener('abort',()=>resume?.(),{once:true})
-    return {
-        advance(index){
-            spoken=index
-            while(queued.length&&queued[0]<spoken)queued.shift()
-            if(queued.length<3)resume?.()
-        },
-        sent(index){
-            if(index>=spoken&&queued.at(-1)!==index)queued.push(index)
-        },
-        async ready(){
-            if(queued.length>=3&&!signal.aborted)await new Promise(resolve=>{resume=resolve})
-            resume=null
-        },
-    }
-}
-
-export async function prepareSpeech(createBook,start,setLanguage,send,signal,chapterTargets,window){
+export async function prepareSpeech(createBook,start,setLanguage,send,signal,chapterTargets){
     // The rendered document can be released when the reader navigates away.
     const first=speechSection(start.doc,start.range,setLanguage)
     const source=await createBook()
@@ -329,8 +307,6 @@ export async function prepareSpeech(createBook,start,setLanguage,send,signal,cha
         let previous=start.index-1
         while(previous>=0&&source.sections[previous].linear==='no')previous--
         for(let index=previous>=0?previous:start.index;index<source.sections.length&&!signal.aborted;index++){
-            if(window)await window.ready()
-            if(signal.aborted)return
             if(index<start.index&&index!==previous)continue
             const section=source.sections[index]
             if(index!==start.index&&section.linear==='no')continue

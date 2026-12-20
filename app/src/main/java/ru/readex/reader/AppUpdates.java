@@ -24,7 +24,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 
 final class AppUpdates {
-    private static final String SITE = "https://tapex.xelopat.ru/";
+    private static final String SITE = "https://tapex-reader.ru/";
     private static final int MAX_RELEASE_BYTES = 4096;
     private static final int TIMEOUT_MS = 6000;
     private static final long DAY = TimeUnit.DAYS.toMillis(1);
@@ -35,14 +35,19 @@ final class AppUpdates {
 
     private AppUpdates() {}
 
-    // SHA-256 of the signer of the original website releases, not a local debug key.
-    private static final String SITE_SIGNER = "63803cbf0cac02d18f515273cc8bb85017e0156915ece607929aa8ee0afce18e";
     private static volatile Boolean compatibleSigner;
 
+    static boolean websiteChannel(boolean debug,String signer) {
+        // Store builds never opt in, even after a restore with no known installer.
+        return !debug && !signer.isEmpty();
+    }
+
     static boolean supportsWebsiteUpdates(Context context) {
+        if(!websiteChannel(BuildConfig.DEBUG,BuildConfig.WEBSITE_SIGNER))return false;
         PackageManager manager=context.getPackageManager();
         String name=context.getPackageName();
-        if ("com.android.vending".equals(manager.getInstallerPackageName(name))) return false;
+        String installer=manager.getInstallerPackageName(name);
+        if ("com.android.vending".equals(installer)||"ru.vk.store".equals(installer)) return false;
         if (compatibleSigner!=null) return compatibleSigner;
         try {
             Signature[] signatures=Build.VERSION.SDK_INT>=28
@@ -50,7 +55,7 @@ final class AppUpdates {
                 :manager.getPackageInfo(name,PackageManager.GET_SIGNATURES).signatures;
             if(signatures==null||signatures.length!=1)return false;
             byte[] digest=MessageDigest.getInstance("SHA-256").digest(signatures[0].toByteArray());
-            compatibleSigner=SITE_SIGNER.equals(BookContent.hex(digest));
+            compatibleSigner=BuildConfig.WEBSITE_SIGNER.equals(BookContent.hex(digest));
             return compatibleSigner;
         } catch(PackageManager.NameNotFoundException|NoSuchAlgorithmException unavailable) {
             return false;

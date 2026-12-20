@@ -35,9 +35,14 @@ final class ReadingBackup extends WebViewClient {
 
     static void synchronize(Context context,String id,org.json.JSONArray docs,String choice,
                             java.util.function.BooleanSupplier active,ValueCallback<JSONObject> complete){
+        synchronize(context,id,docs,choice,"{}",active,complete);
+    }
+    static void synchronize(Context context,String id,org.json.JSONArray docs,String choice,String extra,
+                            java.util.function.BooleanSupplier active,ValueCallback<JSONObject> complete){
         String revision=UUID.randomUUID().toString();
         new ReadingBackup(context,"globalThis.cloudSync("+JSONObject.quote(id)+",JSON.parse("+
-            JSONObject.quote(docs.toString())+"),"+JSONObject.quote(revision)+","+JSONObject.quote(choice)+")",raw->{
+            JSONObject.quote(docs.toString())+"),"+JSONObject.quote(revision)+","+JSONObject.quote(choice)+",JSON.parse("+
+            JSONObject.quote(extra)+"))",raw->{
             JSONObject result=null;
             try{if(raw!=null)result=new JSONObject(raw);}catch(org.json.JSONException ignored){}
             if(result!=null&&result.optBoolean("changed"))lastRestore=revision;
@@ -51,6 +56,11 @@ final class ReadingBackup extends WebViewClient {
 
     static void exportState(Context context,ValueCallback<String> complete){
         new ReadingBackup(context,"globalThis.exportReadingBackup()",complete);
+    }
+
+    static void removeNote(Context context,LibraryNotes.Entry note,ValueCallback<String> complete){
+        new ReadingBackup(context,"globalThis.removeLibraryNote("+JSONObject.quote(note.group)+
+            ",JSON.parse("+JSONObject.quote(note.record.toString())+"))",complete,"?notes",()->true);
     }
 
     static void readNotes(Context context,ValueCallback<String> complete){
@@ -122,11 +132,12 @@ final class ReadingBackup extends WebViewClient {
         page=PAGE+suffix;
         this.operation=operation;
         this.complete=complete;
-        view=new WebView(context);
-        view.getSettings().setJavaScriptEnabled(true);
-        view.getSettings().setDomStorageEnabled(true);
-        view.getSettings().setAllowFileAccess(false);
-        view.getSettings().setAllowContentAccess(false);
+        view=ReaderWeb.create(()->new WebView(context));
+        if(view==null){
+            handler.post(()->complete.onReceiveValue(null));
+            return;
+        }
+        ReaderWeb.configure(view,true);
         view.setWebViewClient(this);
         handler.postDelayed(timeout,15000);
         view.loadUrl(page);

@@ -195,7 +195,7 @@ final class BookSample {
             || text.startsWith(NOTICE)&&text.contains("купить полную версию книги и продолжить чтение")&&text.contains("book24");
     }
 
-    @android.annotation.TargetApi(35)
+    @androidx.annotation.RequiresApi(35)
     private static final class PdfSample {
         static boolean check(Context context,Book book) throws IOException {
             try(ParcelFileDescriptor file=book.isDocument()?

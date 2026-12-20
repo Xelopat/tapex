@@ -19,7 +19,7 @@ import org.json.*;
 
 /** Only the local APK catalog can supply filenames, lengths and digests. */
 final class DictionaryPacks {
-    private static final String SITE="https://tapex.xelopat.ru/dictionaries/";
+    private static final String SITE="https://tapex-reader.ru/dictionaries/";
     private static final ExecutorService io=Executors.newSingleThreadExecutor();
     private static final Map<String,Pack> catalog=new LinkedHashMap<>();
 

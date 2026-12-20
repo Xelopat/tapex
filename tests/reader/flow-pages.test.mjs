@@ -1,6 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {alignedEdge,cutsForLines,flowBreak,locateLinePage,pageHints} from '../../app/src/main/assets/flow-pages.js'
+import {alignedEdge,cutsForLines,flowBreak,locateLinePage,pageHints,restoredFlowTop} from '../../app/src/main/assets/flow-pages.js'
+
+test('old FB2 pages without an anchor resume within the same section',()=>{
+    const old=offset=>({layout:'pages',offset})
+    const cuts=[0,680,1362,1463]
+    assert.equal(restoredFlowTop(old(1),1463,cuts),1362)
+    assert.equal(restoredFlowTop(old(.5),1463,cuts),680)
+    assert.equal(restoredFlowTop(old(1),240,[0,240]),0)
+    assert.equal(restoredFlowTop({offset:.5},1463,cuts),731.5)
+    assert.equal(restoredFlowTop(old(.5),1463),731.5)
+})
 
 test('after scrolling, incomplete lines stay on the next or previous page',()=>{
     const lines=[{top:3,bottom:21},{top:25,bottom:43},{top:48,bottom:66}]

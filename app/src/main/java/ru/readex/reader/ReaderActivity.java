@@ -58,8 +58,6 @@ public class ReaderActivity extends Surface {
     private Runnable pendingWebView;
     private ReadAloudBridge readAloud;
     private PdfRenderer pdf;
-    private PdfOcr ocr;
-    private volatile String contentHash="",hashedEntry="";
     private File pdfCopy, chmCopy;
     private String pdfEntry;
     private long chm;
@@ -83,12 +81,14 @@ public class ReaderActivity extends Surface {
     private static final int PANEL_COLOR=0xff20272e;
     private static final int BOOKMARK_SELECTION_ACTION=0x52444558;
     private int pageTone=PAPER,coverColor=PANEL_COLOR,statusInset,navigationInset,keyboardInset;
+    private boolean flowPages;
     private boolean menuExpanded,readerLaunched,readerReady,readerCanScroll,hideStatusBar,hideNavigationBar,leaving;
     private boolean imageFullscreen,configuredStatus,configuredNavigation;
     private SelectionToolbar selectionToolbar;
     private ActionMode readingSelection;
     private boolean readerForeground;
-    private boolean sampleWarningPending;
+    private boolean sampleWarningPending,hintPending;
+    private TextView readingHint;
     private Thread sampleCheck;
     private String readingBackupRevision;
     private ActionMode selectionOnTouchDown;
@@ -130,6 +130,7 @@ public class ReaderActivity extends Surface {
                 if(!readerForeground||isFinishing()||isDestroyed())return;
                 pendingWebView=null;
                 createReaderWebView(root,true);
+                if(web==null)return;
                 readingPen.setActive(true);
                 readingButtons.resume();
             };
@@ -144,20 +145,25 @@ public class ReaderActivity extends Surface {
 
     private void createReaderWebView(FrameLayout root,boolean recreated){
         Intent intent=getIntent();
-        web=new WebView(this){
+        web=ReaderWeb.create(()->new WebView(this){
             @Override public ActionMode startActionMode(ActionMode.Callback callback,int type){
                 HitTestResult hit=getHitTestResult();
                 boolean readerSelection=type==ActionMode.TYPE_FLOATING&&(hit==null||hit.getType()!=HitTestResult.EDIT_TEXT_TYPE);
                 return super.startActionMode(readerSelection?withBookmarkAction(callback):callback,type);
             }
-        };
+        });
+        if(web==null){
+            openingBook.removeCallbacks(openingTimeout);
+            showOpeningError();
+            openingBook.setText(R.string.webview_unavailable);
+            return;
+        }
         web.setBackgroundColor(pageTone);root.addView(web,0);
         if(Build.VERSION.SDK_INT>=29)web.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
             if(menuExpanded)updateSliderGestures();
         });
         web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         readAloud=new ReadAloudBridge(this,web,book.identity,intent.getStringExtra("title"));
-        ocr=new PdfOcr(this,language->web.evaluateJavascript("globalThis.configurePdfOcr?.("+JSONObject.quote(language)+")",null));
         readAloud.setVisible(readerForeground);
         brightness=new ReadingBrightness(this,root,web);
         readingPen=new ReadingPen(this,web,()->readerReady&&readerCanScroll&&!leaving&&!dialogOpen&&readingSelection==null&&hasWindowFocus());
@@ -168,22 +174,27 @@ public class ReaderActivity extends Surface {
         selectionToolbar=new SelectionToolbar(this,root,web);
         selectionSlop=ViewConfiguration.get(this).getScaledTouchSlop();
         loadCoverColor();
-        WebSettings cfg=web.getSettings();cfg.setJavaScriptEnabled(true);cfg.setDomStorageEnabled(true);
+        WebSettings cfg=ReaderWeb.configure(web,true);
         cfg.setTextZoom(100);
         cfg.setOffscreenPreRaster(true);
-        cfg.setAllowContentAccess(false);cfg.setAllowFileAccess(false);cfg.setSupportMultipleWindows(false);
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r) {
                 Uri uri=r.getUrl();
                 if(r.isForMainFrame() && "https".equals(uri.getScheme()) && HOST.equals(uri.getHost())){
                     if("/reader-ready".equals(uri.getPath())){
-                        if(!readerReady)checkFirstSampleOpen();
+                        if(!readerReady){
+                            checkFirstSampleOpen();
+                            hintPending="1".equals(uri.getQueryParameter("text"))
+                                &&!getSharedPreferences("reader-hints",MODE_PRIVATE).getBoolean("controls",false);
+                        }
                         readingStatus.opened(book.identity,"1".equals(uri.getQueryParameter("known")));
+                        flowPages="1".equals(uri.getQueryParameter("flow"));
                         readerCanScroll="1".equals(uri.getQueryParameter("scrollable"));
                         android.util.Log.d("pochitay","Reader ready in "+(SystemClock.uptimeMillis()-openedAt)+" ms"+
                             ("1".equals(uri.getQueryParameter("prepared"))?" (prepared FB2)":"")+
                             ("1".equals(uri.getQueryParameter("pageLayout"))?" (cached page layout)":""));
                         readerReady=true;
+                        showReadingNotice();
                         if(getIntent().hasExtra(RECENT_BOOKS))
                             web.evaluateJavascript("document.getElementById('recent-books').hidden=false",null);
                         readAloud.refresh();
@@ -261,11 +272,10 @@ public class ReaderActivity extends Surface {
                     }
                     if("/reader-settings".equals(uri.getPath())&&r.hasGesture()){
                         dialogOpen=false;
-                        openReadingSettings(false);
+                        openReadingSettings(false,"1".equals(uri.getQueryParameter("text")));
                     }
                     if("/reader-share".equals(uri.getPath())&&r.hasGesture())BookShare.openChooser(ReaderActivity.this,book);
                     if("/reader-tts".equals(uri.getPath())&&r.hasGesture()&&readerReady)readAloud.toggle();
-                    if("/reader-ocr".equals(uri.getPath())&&r.hasGesture()&&readerReady&&!ReadAloudService.reads(book.identity))ocr.options();
                     if("/reader-speech".equals(uri.getPath())&&r.hasGesture()&&readerReady)
                         readAloud.transport(uri.getQueryParameter("action"));
                     if("/reader-sleep".equals(uri.getPath())&&r.hasGesture()&&readerReady)readAloud.chooseSleepTimer();
@@ -318,18 +328,22 @@ public class ReaderActivity extends Surface {
                         return response("application/json",new ByteArrayInputStream(
                             (value.isEmpty()?"{}":value).getBytes(StandardCharsets.UTF_8)));
                     }
+                    if("/reader-sync-scope".equals(path)){
+                        String hash=u.getQueryParameter("hash");
+                        String container=u.getBooleanQueryParameter("member",false)?
+                            BookContent.hashForOpening(ReaderActivity.this,book,""):hash;
+                        java.util.Set<String> blocked=CloudPrivacy.excluded(ReaderActivity.this);
+                        JSONObject roots=CatalogState.read(CloudSync.prefs(ReaderActivity.this),CatalogState.ROOTS);
+                        String base=roots.optString(hash,hash);
+                        String answer=container+" "+(blocked.contains(hash)||blocked.contains(container)||blocked.contains(base)?"1":"0")+" "+base;
+                        return response("text/plain",new ByteArrayInputStream(answer.getBytes(StandardCharsets.US_ASCII)));
+                    }
                     if("/reader-content-hash".equals(path)){
                         String entry=u.getQueryParameter("entry");
                         String hash=BookContent.hashForOpening(ReaderActivity.this,book,entry==null?"":entry);
-                        hashedEntry=entry==null?"":entry;
-                        contentHash=hash;
                         return response("text/plain",new ByteArrayInputStream(hash.getBytes(StandardCharsets.US_ASCII)));
                     }
                     if("/pdf/meta".equals(path))return pdfMeta(u.getQueryParameter("entry"));
-                    if("/pdf/ocr".equals(path)){
-                        JSONObject answer=ocr.page(Integer.parseInt(u.getQueryParameter("index")),u.getQueryParameter("lang"),u.getQueryParameter("entry"));
-                        return response("application/json",new ByteArrayInputStream(answer.toString().getBytes(StandardCharsets.UTF_8)));
-                    }
                     if("/pdf/chunk".equals(path))return pdfChunk(u);
                     if(path!=null && path.startsWith("/pdf/page/"))return pdfPage(Integer.parseInt(path.substring(10)),u.getQueryParameter("entry"));
                     if("/chm/index".equals(path))return chmIndex();
@@ -339,7 +353,7 @@ public class ReaderActivity extends Surface {
                     if(media!=null)return media;
                     String mime=path.endsWith(".js")?"application/javascript":path.endsWith(".css")?"text/css":
                         path.endsWith(".html")?"text/html":path.endsWith(".png")?"image/png":
-                        path.endsWith(".json")?"application/json":"text/plain";
+                        path.endsWith(".svg")?"image/svg+xml":path.endsWith(".json")?"application/json":"text/plain";
                     return response(mime,getAssets().open(path.substring(1)));
                 } catch(Exception e){android.util.Log.w("Readex","Cannot read book resource",e);return fail(404);}
             }
@@ -374,7 +388,7 @@ public class ReaderActivity extends Surface {
         Boolean known=BookBadges.cached(this,book,readingStatus);
         BookBadges.opened(this,book);
         if(known!=null){
-            if(known){sampleWarningPending=true;showSampleWarning();}
+            if(known){sampleWarningPending=true;showReadingNotice();}
             return;
         }
         // ACTION_VIEW and shortcuts can bypass library binding entirely.
@@ -384,26 +398,37 @@ public class ReaderActivity extends Surface {
             try{
                 if(BookSample.detect(context,source,CatalogRules.load(context)))runOnUiThread(()->{
                     sampleWarningPending=true;
-                    showSampleWarning();
+                    showReadingNotice();
                 });
             }catch(Exception unavailable){ /* Never block reading on the sample check. */ }
         },"book-sample");
         sampleCheck.start();
     }
-    private void showSampleWarning(){
-        if(!sampleWarningPending||!readerForeground||leaving||isFinishing()||isDestroyed()||
+    private void dismissHint(){
+        if(readingHint==null)return;
+        ((FrameLayout)readerSurface).removeView(readingHint);
+        readingHint=null;
+    }
+    private void showReadingNotice(){
+        if((!sampleWarningPending&&!hintPending)||!readerForeground||leaving||isFinishing()||isDestroyed()||
                 openingBook.getVisibility()==View.VISIBLE)return;
-        sampleWarningPending=false;
+        boolean demo=sampleWarningPending;
+        sampleWarningPending=hintPending=false;
+        dismissHint();
         FrameLayout root=(FrameLayout)readerSurface;
         TextView warning=new TextView(this);
-        warning.setText(R.string.demo_warning);
+        if(!demo){
+            readingHint=warning;
+            getSharedPreferences("reader-hints",MODE_PRIVATE).edit().putBoolean("controls",true).apply();
+        }
+        warning.setText(demo?R.string.demo_warning:R.string.reading_tip);
         warning.setTextSize(15);
-        warning.setTypeface(appearance.typeface,Typeface.BOLD);
+        warning.setTypeface(appearance.typeface,demo?Typeface.BOLD:Typeface.NORMAL);
         warning.setGravity(android.view.Gravity.CENTER);
         warning.setTextColor(Color.WHITE);
         warning.setPadding(dp(16),dp(10),dp(16),dp(10));
         android.graphics.drawable.GradientDrawable pill=new android.graphics.drawable.GradientDrawable();
-        pill.setColor(0xffb52c32);
+        pill.setColor(demo?0xffb52c32:0xf02a3338);
         pill.setCornerRadius(dp(14));
         warning.setBackground(pill);
         warning.setElevation(dp(4));
@@ -412,8 +437,13 @@ public class ReaderActivity extends Surface {
             android.view.Gravity.BOTTOM|android.view.Gravity.CENTER_HORIZONTAL);
         params.setMargins(dp(16),0,dp(16),navigationInset+dp(32));
         root.addView(warning,params);
-        warning.postDelayed(()->warning.animate().alpha(0).setDuration(150)
-            .withEndAction(()->root.removeView(warning)).start(),2350);
+        warning.postDelayed(()->{
+            if(warning.getParent()==root)warning.animate().alpha(0).setDuration(150)
+                .withEndAction(()->{
+                    root.removeView(warning);
+                    if(warning==readingHint)readingHint=null;
+                }).start();
+        },demo?2350:5200);
     }
     private void revealBookFrame(){
         if(isDestroyed()||isFinishing()||openingBook.getVisibility()!=View.VISIBLE)return;
@@ -423,7 +453,7 @@ public class ReaderActivity extends Surface {
         web.postInvalidateOnAnimation();
         openingBook.reveal(()->{
             if(isDestroyed()||isFinishing())return;
-            showSampleWarning();
+            showReadingNotice();
             requestFrameCheck();
         });
     }
@@ -499,7 +529,7 @@ public class ReaderActivity extends Surface {
                 MenuItem copy=menu.findItem(android.R.id.copy);
                 boolean promoted=copy!=null&&copy!=promotedCopy;
                 if(promoted){
-                    copy.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+                    copy.setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM);
                     promotedCopy=copy;
                 }
                 return addBookmarkItem(menu)||promoted;
@@ -581,6 +611,7 @@ public class ReaderActivity extends Surface {
         root.setOnApplyWindowInsetsListener((view,insets)->{
             int top,bottom;
             if(Build.VERSION.SDK_INT>=30){
+                if(observeButtons(view,insets))paintStatusIcons();
                 setKeyboardInset(insets.getInsets(WindowInsets.Type.ime()).bottom);
                 int cutout=WindowInsets.Type.displayCutout();
                 Insets padding=insets.getInsetsIgnoringVisibility(hideNavigationBar?cutout:cutout|WindowInsets.Type.navigationBars());
@@ -588,11 +619,19 @@ public class ReaderActivity extends Surface {
                 bottom=padding.bottom;
                 top=insets.getInsetsIgnoringVisibility(hideStatusBar?cutout:cutout|WindowInsets.Type.statusBars()).top;
             }else{
-                android.view.DisplayCutout cutout=Build.VERSION.SDK_INT>=28?insets.getDisplayCutout():null;
-                view.setPadding(hideNavigationBar?(cutout==null?0:cutout.getSafeInsetLeft()):insets.getStableInsetLeft(),0,
-                    hideNavigationBar?(cutout==null?0:cutout.getSafeInsetRight()):insets.getStableInsetRight(),0);
-                bottom=hideNavigationBar?(cutout==null?0:cutout.getSafeInsetBottom()):insets.getStableInsetBottom();
-                top=hideStatusBar?(cutout==null?0:cutout.getSafeInsetTop()):insets.getStableInsetTop();
+                int left=0,right=0;
+                top=bottom=0;
+                if(Build.VERSION.SDK_INT>=28&&insets.getDisplayCutout()!=null){
+                    android.view.DisplayCutout cutout=insets.getDisplayCutout();
+                    left=cutout.getSafeInsetLeft();
+                    right=cutout.getSafeInsetRight();
+                    bottom=cutout.getSafeInsetBottom();
+                    top=cutout.getSafeInsetTop();
+                }
+                view.setPadding(hideNavigationBar?left:insets.getStableInsetLeft(),0,
+                    hideNavigationBar?right:insets.getStableInsetRight(),0);
+                if(!hideNavigationBar)bottom=insets.getStableInsetBottom();
+                if(!hideStatusBar)top=insets.getStableInsetTop();
             }
             // Paper extends under the bars. Only text and controls need safe insets.
             if(top!=statusInset||bottom!=navigationInset){
@@ -692,7 +731,8 @@ public class ReaderActivity extends Surface {
             catch(org.json.JSONException ignored){}
         });
     }
-    void openReadingSettings(boolean selectionOnly){
+    void openReadingSettings(boolean selectionOnly){openReadingSettings(selectionOnly,false);}
+    private void openReadingSettings(boolean selectionOnly,boolean textOnly){
         if(openingSettings)return;
         openingSettings=true;
         readingButtons.cancel();
@@ -703,13 +743,16 @@ public class ReaderActivity extends Surface {
                 JSONObject sample=request.optJSONObject("sample");
                 startActivity(new Intent(this,ReadingSettingsActivity.class)
                     .putExtra(ReadingSettingsActivity.SELECTION_ONLY,selectionOnly)
+                    .putExtra(ReadingSettingsActivity.TEXT_ONLY,textOnly)
                     .putExtra(ReadingStyles.EXTRA,ReadingStyles.key(book,request.optString("entry")))
                     .putExtra("speechText",sample==null?"":sample.optString("text"))
                     .putExtra("speechLanguage",sample==null?"":sample.optString("language"))
                     .putExtra("options",request.getJSONObject("options").toString())
                     .putExtra("defaults",request.getJSONObject("defaults").toString())
                     .putExtra("catalog",request.getJSONObject("catalog").toString())
-                    .putExtra(LibraryTransferActivity.BOOK,book.json().toString())
+                    .putExtra(LibraryTransferActivity.BOOK,getIntent().hasExtra(LibraryTransferActivity.BOOK)?
+                        getIntent().getStringExtra(LibraryTransferActivity.BOOK):book.json().toString())
+                    .putExtra(LibraryTransferActivity.TITLE,request.optString("bookTitle"))
                     .putExtra(LibraryTransferActivity.ENTRY,request.optString("entry"))
                     .putExtra("scrollable",readerCanScroll)
                     .putExtra("penScroll",readerCanScroll&&readingPen.isAvailable())
@@ -802,7 +845,7 @@ public class ReaderActivity extends Surface {
     }
     private void paintStatusIcons(){
         int bar=menuExpanded&&coverColor!=PANEL_COLOR?ReadingAppearance.mix(pageTone,coverColor,.12f):pageTone;
-        boolean light=darkIcons(bar),lightNavigation=darkIcons(pageTone);
+        boolean light=darkIcons(bar),lightNavigation=navigationIcons(readerSurface,pageTone,darkIcons(pageTone));
         readerSurface.setBackgroundColor(pageTone);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
         if(Build.VERSION.SDK_INT>=30){
@@ -861,6 +904,7 @@ public class ReaderActivity extends Surface {
         });
     }
     private void captureProgress(boolean paused,Runnable done){
+        if(readerReady)CloudSyncJob.enqueue(this);
         String savedRevision=readingBackupRevision;
         String pause=paused?"globalThis.setReaderForeground?.(false);":"";
         web.evaluateJavascript("(()=>{"+pause+"globalThis.checkpointReadingPosition?.();return globalThis.readingProgress?.()})()",result->{
@@ -874,6 +918,8 @@ public class ReaderActivity extends Surface {
             if(done!=null)done.run();
         });
     }
+    // The API 33+ callback is registered in onCreate. Older Android calls this override.
+    @android.annotation.SuppressLint("GestureBackNavigation")
     @Override public void onBackPressed(){backFromReader();}
     private void syncReadingClock(){
         if(web!=null)web.evaluateJavascript("globalThis.setReadingClock?.("+activeAppMillis()+","+readerForeground+")",null);
@@ -891,6 +937,7 @@ public class ReaderActivity extends Surface {
     private boolean systemGesture;
     @Override public boolean dispatchTouchEvent(MotionEvent event) {
         int action=event.getActionMasked();
+        if(action==MotionEvent.ACTION_DOWN)dismissHint();
         // Keep the entire sequence out of WebView, even before Android claims Home.
         if(action==MotionEvent.ACTION_DOWN){
             View decor=getWindow().getDecorView();
@@ -908,7 +955,8 @@ public class ReaderActivity extends Surface {
         }
         if(readAloud!=null&&(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL))
             readAloud.touch(action==MotionEvent.ACTION_DOWN);
-        if(pageTurn!=null)pageTurn.touch(event);
+        if(pageTurn!=null)pageTurn.touch(event,flowPages&&readerReady&&!menuExpanded&&
+            !dialogOpen&&readingSelection==null);
         if(selectionToolbar!=null)selectionToolbar.touch(event);
         ActionMode selection=selectionTap(event);
         if(selection!=null){
@@ -982,7 +1030,6 @@ public class ReaderActivity extends Surface {
     private synchronized WebResourceResponse pdfMeta(String entry) throws Exception {
         preparePdf(entry);
         JSONObject meta=new JSONObject().put("count",pdf.getPageCount())
-            .put("ocr",ocr.bind(hashedEntry.equals(entry==null?"":entry)?contentHash:"",entry))
             .put("length",(pdfCopy==null?new File(book.location):pdfCopy).length());
         try(PdfRenderer.Page page=pdf.openPage(0)){meta.put("ratio",(double)page.getHeight()/page.getWidth());}
         return response("application/json",new ByteArrayInputStream(meta.toString().getBytes(StandardCharsets.UTF_8)));
@@ -1002,22 +1049,6 @@ public class ReaderActivity extends Surface {
             source.readFully(data);
             return response("application/octet-stream",new ByteArrayInputStream(data));
         }
-    }
-
-    void renderOcrPage(int index,String entry,File file)throws IOException{
-        Bitmap image;
-        synchronized(this){
-            if(closed||pdf==null||!Objects.equals(pdfEntry,entry)||index<0||index>=pdf.getPageCount())throw new IOException();
-            try(PdfRenderer.Page page=pdf.openPage(index)){
-                double scale=Math.min(1750.0/page.getWidth(),2400.0/page.getHeight());
-                image=Bitmap.createBitmap(Math.max(1,(int)(page.getWidth()*scale)),Math.max(1,(int)(page.getHeight()*scale)),Bitmap.Config.ARGB_8888);
-                image.eraseColor(Color.WHITE);
-                page.render(image,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
-            }
-        }
-        try(OutputStream output=new FileOutputStream(file)){
-            if(!image.compress(Bitmap.CompressFormat.PNG,100,output))throw new IOException();
-        }finally{image.recycle();}
     }
 
     private synchronized WebResourceResponse pdfPage(int index,String entry) throws IOException {
@@ -1059,6 +1090,7 @@ public class ReaderActivity extends Surface {
     }
     private WebResourceResponse fail(int code){return new WebResourceResponse("text/plain","utf-8",code,"Unavailable",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));}
     @Override protected void onPause(){
+        CloudSyncJob.readerVisible(false);
         readerForeground=false;
         if(brightness!=null)brightness.cancelTransition();
         if(readAloud!=null)readAloud.setVisible(false);
@@ -1080,10 +1112,10 @@ public class ReaderActivity extends Surface {
     }
     @Override protected void onResume(){
         super.onResume();
+        CloudSyncJob.readerVisible(true);
         refreshAppearance();
         readerForeground=true;
-        if(ocr!=null)ocr.resume();
-        showSampleWarning();
+        showReadingNotice();
         syncReadingClock();
         openingSettings=false;
         if(brightness!=null&&openingBook.getVisibility()!=View.VISIBLE)brightness.restore();
@@ -1140,12 +1172,11 @@ public class ReaderActivity extends Surface {
             if(readingPen!=null)readingPen.stopScroll();
             if(readingButtons!=null)readingButtons.loseFocus();
         }else if(web!=null){
-            if(readerReady)web.postInvalidateOnAnimation();
+            if(readerReady){paintStatusIcons();web.postInvalidateOnAnimation();}
             checkFrameWhenFocused();
         }
     }
     @Override protected void onDestroy(){
-        if(ocr!=null)ocr.close();
         if(sampleCheck!=null)sampleCheck.interrupt();
         frameCheckGeneration++;
         frameChecks.removeCallbacksAndMessages(this);

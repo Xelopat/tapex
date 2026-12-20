@@ -2,7 +2,7 @@ package ru.readex.reader;
 
 import android.content.Context;
 import android.graphics.*;
-import android.media.ExifInterface;
+import androidx.exifinterface.media.ExifInterface;
 import android.net.Uri;
 import android.os.Build;
 

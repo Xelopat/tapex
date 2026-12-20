@@ -1,0 +1,14 @@
+// Opt-in check of the shrinker with the debug package and debug signing key.
+// gradle -I tests/reader/minify-debug.gradle :app:assembleDebug
+gradle.beforeProject { project ->
+    project.pluginManager.withPlugin("com.android.application") {
+        project.androidComponents.finalizeDsl { dsl ->
+            def debug = dsl.buildTypes.getByName("debug")
+            // AGP disables optimization and obfuscation while a debugger can attach.
+            // Keep the debug application ID, debug signer and empty website signer.
+            debug.debuggable = false
+            debug.minifyEnabled = true
+            debug.proguardFiles(dsl.getDefaultProguardFile("proguard-android-optimize.txt"), "tapex.pro")
+        }
+    }
+}

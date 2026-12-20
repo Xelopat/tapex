@@ -38,7 +38,7 @@ import java.util.ArrayList;
 
 public final class ReadAloudService extends Service {
     static final String START="start", APPEND="append", FINISH="finish", STOP="stop", TIMER="timer";
-    static final String STATUS="ru.readex.reader.READ_ALOUD_STATUS";
+    static final String STATUS=BuildConfig.APPLICATION_ID+".READ_ALOUD_STATUS";
     static final String TOGGLE="toggle", PREVIOUS="previous", NEXT="next";
     static final String REPOSITION="paragraph";
     private static final String CHANNEL="read-aloud", TAG="ReadexReadAloud";
@@ -46,8 +46,8 @@ public final class ReadAloudService extends Service {
     private static String activeBook;
     private static SleepTimer timer;
     private static ReadAloudService active;
+    static boolean readingActive(){return active!=null&&active.playing;}
     static ReadAloudService forBook(String book){return reads(book)?active:null;}
-    int spokenSection(){return lastSpoken==null?-1:lastSpoken.index;}
 
     static SleepTimer timerFor(String book){return reads(book)?timer:null;}
 
@@ -292,7 +292,11 @@ public final class ReadAloudService extends Service {
         // Keep the CPU awake through synthesis and player handoffs while the display is off.
         if(!wake.isHeld())wake.acquire(120_000);
         main.removeCallbacks(inputTimeout);
-        if(initFailed){fail(getString(R.string.tts_unavailable));return;}
+        if(initFailed){
+            sendBroadcast(new Intent(STATUS).setPackage(getPackageName()).putExtra("missing-engine",activeBook));
+            stopReading();
+            return;
+        }
         if(player==null&&ready!=null){
             if(!openAudio())return;
         }
@@ -529,7 +533,11 @@ public final class ReadAloudService extends Service {
 
     private void releaseWake(){ if(wake.isHeld())wake.release(); }
 
+    // Only the active MediaSession's MediaStyle notification is posted here.
+    // Android exempts media session notifications from POST_NOTIFICATIONS.
+    @android.annotation.SuppressLint("NotificationPermission")
     private void publish(int next){
+        if(next!=PlaybackState.STATE_PLAYING&&next!=PlaybackState.STATE_BUFFERING&&next!=PlaybackState.STATE_PAUSED)return;
         boolean previous=queue.target(false)>=0,following=queue.target(true)>=0;
         if(state==next&&canPrevious==previous&&canNext==following)return;
         canPrevious=previous;
@@ -542,7 +550,9 @@ public final class ReadAloudService extends Service {
         if(canPrevious)actions|=PlaybackState.ACTION_SKIP_TO_PREVIOUS;
         if(canNext)actions|=PlaybackState.ACTION_SKIP_TO_NEXT;
         media.setPlaybackState(new PlaybackState.Builder().setActions(actions)
-            .setState(state,PlaybackState.PLAYBACK_POSITION_UNKNOWN,state==PlaybackState.STATE_PLAYING?1f:0f)
+            .setState(next==PlaybackState.STATE_PLAYING?PlaybackState.STATE_PLAYING:
+                next==PlaybackState.STATE_PAUSED?PlaybackState.STATE_PAUSED:PlaybackState.STATE_BUFFERING,
+                PlaybackState.PLAYBACK_POSITION_UNKNOWN,next==PlaybackState.STATE_PLAYING?1f:0f)
             .addCustomAction(STOP,getString(R.string.stop),android.R.drawable.ic_menu_close_clear_cancel).build());
         int icon=canPause?android.R.drawable.ic_media_pause:android.R.drawable.ic_media_play;
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,LibraryHomeActivity.class)

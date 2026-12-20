@@ -1,7 +1,12 @@
 param([Parameter(Mandatory=$true)][ValidatePattern('^emulator-\d+$')][string]$Serial,
       [switch]$CloudOnly,
-      [string]$DebugKeystore="$env:USERPROFILE/.android/debug.keystore")
+      [switch]$StorageOnly,
+      [switch]$LegacyWebViewOnly,
+      [string]$DebugKeystore)
 $ErrorActionPreference='Stop'
+if(!$DebugKeystore){
+    $DebugKeystore=if(Test-Path '.local/signing/debug.keystore'){'.local/signing/debug.keystore'}else{"$env:USERPROFILE/.android/debug.keystore"}
+}
 $env:ANDROID_SERIAL=$Serial
 if((adb shell getprop ro.kernel.qemu).Trim() -ne '1'){throw 'Use a disposable emulator.'}
 if(!(Test-Path 'build/sdk-open-spen/classes.jar')){throw 'Run build-apk.ps1 from the repository root first.'}
@@ -16,8 +21,8 @@ $tools="$sdk/build-tools/36.0.0"
 $android="$sdk/platforms/android-36/android.jar"
 $work='build/shelf-test'
 New-Item -ItemType Directory -Force -Path "$work/classes" | Out-Null
-'<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ru.readex.shelftest"><uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/><application android:hasCode="true"/><instrumentation android:name="ru.readex.reader.ShelfTransferTest" android:targetPackage="ru.readex.reader"/></manifest>' | Set-Content -Encoding Ascii "$work/AndroidManifest.xml"
-javac --release 11 -encoding UTF-8 -cp "$android;build/sdk-open-spen/classes.jar;app/build/intermediates/compile_and_runtime_r_class_jar/release/processReleaseResources/R.jar" -d "$work/classes" tests/reader/ShelfTransferTest.java tests/reader/BookFileEditTest.java
+'<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ru.readex.shelftest"><uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/><application android:hasCode="true"/><instrumentation android:name="ru.readex.reader.ShelfTransferTest" android:targetPackage="ru.tapex.reader.debug"/></manifest>' | Set-Content -Encoding Ascii "$work/AndroidManifest.xml"
+javac --release 11 -encoding UTF-8 -cp "$android;build/sdk-open-spen/classes.jar;app/build/intermediates/compile_and_runtime_r_class_jar/debug/processDebugResources/R.jar" -d "$work/classes" tests/reader/ShelfTransferTest.java tests/reader/BookFileEditTest.java
 if($LASTEXITCODE){throw 'compile failed'}
 jar cf "$work/classes.jar" -C "$work/classes" .
 Confirm-AndroidTool
@@ -33,8 +38,8 @@ Confirm-AndroidTool
 Confirm-AndroidTool
 adb install --no-incremental -r "$work/signed.apk"
 Confirm-AndroidTool
-$result=adb shell am instrument -w -e cloud ($CloudOnly.IsPresent.ToString().ToLowerInvariant()) ru.readex.shelftest/ru.readex.reader.ShelfTransferTest
+$result=adb shell am instrument -w -e legacy ($LegacyWebViewOnly.IsPresent.ToString().ToLowerInvariant()) -e storage ($StorageOnly.IsPresent.ToString().ToLowerInvariant()) -e cloud ($CloudOnly.IsPresent.ToString().ToLowerInvariant()) ru.readex.shelftest/ru.readex.reader.ShelfTransferTest
 Confirm-AndroidTool
 $result
-$expected=if($CloudOnly){'PASS cloud WebView'}else{'PASS shelf order'}
+$expected=if($LegacyWebViewOnly){'PASS unavailable WebView'}elseif($StorageOnly){'PASS verified removal'}elseif($CloudOnly){'PASS cloud WebView'}else{'PASS shelf order'}
 if(!($result -match $expected)){throw 'Android tests failed'}

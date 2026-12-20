@@ -22,6 +22,15 @@ final class ReadingStatus {
     boolean isRead(String id){return progress(id)==100||prefs.getBoolean(READ+id,false);}
 
     String dates(String id){return prefs.getString(DATES+id,"");}
+    void syncDates(String id,String history){
+        if(ReadingDates.valid(history)&&!history.equals(dates(id)))
+            prefs.edit().putString(DATES+id,history).apply();
+    }
+    void syncProgress(String id,int value){
+        // A remote completion did not happen today on this device.
+        if(value>=0&&value<=100&&(progress(id)!=value||prefs.contains(READ+id)))
+            prefs.edit().putInt(PROGRESS+id,value).remove(READ+id).apply();
+    }
 
     void opened(String id,boolean known){
         String previous=dates(id);
@@ -49,8 +58,7 @@ final class ReadingStatus {
             markFinished(java.util.Collections.singleton(id));
             return;
         }
-        if(value>=0&&value<=100&&(progress(id)!=value||prefs.contains(READ+id)))
-            prefs.edit().putInt(PROGRESS+id,value).remove(READ+id).apply();
+        syncProgress(id,value);
     }
 
     void markFinished(Collection<String> ids){

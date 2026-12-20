@@ -1,11 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {pdfLines,pdfParagraphs,ocrParagraphs} from '../../app/src/main/assets/pdf-text.js'
-
-test('OCR joins printed lines and split words but drops standalone page numbers',()=>{
-    assert.deepEqual(ocrParagraphs('Вечером заго-\r\nрелись огни.\n\nВторой\nабзац.\n\n— 13 —\n'),['Вечером загорелись огни.','Второй абзац.'])
-    assert.deepEqual(ocrParagraphs(' \n\n'),[])
-})
+import {pdfLines,pdfParagraphs} from '../../app/src/main/assets/pdf-text.js'
 
 const part=(text,x,y,w=100,h=10)=>({x,y,w,h,text})
 const page=items=>pdfLines(items,400,600)

@@ -1,156 +1,48 @@
 <resources>
-    <style name="TapexLaunch" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <style name="TapexLaunchBase" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/launch_default</item>
         <item name="android:windowLightStatusBar">@bool/launch_light</item>
-        <item name="android:windowLightNavigationBar">@bool/launch_light</item>
         <item name="android:statusBarColor">@color/launch_default</item>
-        <item name="android:navigationBarColor">@color/launch_default</item>
-        <item name="android:windowSplashScreenBackground">@color/launch_default</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_bookshelf</item>
-        <item name="android:windowSplashScreenBehavior">icon_preferred</item>
+        <!-- API 26 cannot request dark navigation icons in a window style. -->
+        <item name="android:navigationBarColor">@android:color/black</item>
     </style>
-    <style name="TapexLaunch_white_bookshelf" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#ffffff</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_bookshelf_light</item>
-    </style>
-    <style name="TapexLaunch_white_stack" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#ffffff</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_stack_light</item>
-    </style>
-    <style name="TapexLaunch_white_open_book" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#ffffff</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_open_book_light</item>
-    </style>
-    <style name="TapexLaunch_cream_bookshelf" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#fff3d9</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_bookshelf_light</item>
-    </style>
-    <style name="TapexLaunch_cream_stack" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#fff3d9</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_stack_light</item>
-    </style>
-    <style name="TapexLaunch_cream_open_book" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#fff3d9</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_open_book_light</item>
-    </style>
-    <style name="TapexLaunch_sepia_bookshelf" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#e9cfad</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_bookshelf_light</item>
-    </style>
-    <style name="TapexLaunch_sepia_stack" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#e9cfad</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_stack_light</item>
-    </style>
-    <style name="TapexLaunch_sepia_open_book" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#e9cfad</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_open_book_light</item>
-    </style>
-    <style name="TapexLaunch_gray_bookshelf" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#e3e6e7</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_bookshelf_light</item>
-    </style>
-    <style name="TapexLaunch_gray_stack" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#e3e6e7</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_stack_light</item>
-    </style>
-    <style name="TapexLaunch_gray_open_book" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#e3e6e7</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_open_book_light</item>
-    </style>
-    <style name="TapexLaunch_paper_bookshelf" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#f9e7c9</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_bookshelf_light</item>
-    </style>
-    <style name="TapexLaunch_paper_stack" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#f9e7c9</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_stack_light</item>
-    </style>
-    <style name="TapexLaunch_paper_open_book" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#f9e7c9</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_open_book_light</item>
-    </style>
-    <style name="TapexLaunch_linen_bookshelf" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#f0ecde</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_bookshelf_light</item>
-    </style>
-    <style name="TapexLaunch_linen_stack" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#f0ecde</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_stack_light</item>
-    </style>
-    <style name="TapexLaunch_linen_open_book" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#f0ecde</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_open_book_light</item>
-    </style>
-    <style name="TapexLaunch_sage_bookshelf" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#dee9db</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_bookshelf_light</item>
-    </style>
-    <style name="TapexLaunch_sage_stack" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#dee9db</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_stack_light</item>
-    </style>
-    <style name="TapexLaunch_sage_open_book" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#dee9db</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_open_book_light</item>
-    </style>
-    <style name="TapexLaunch_mist_bookshelf" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#e1ebf3</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_bookshelf_light</item>
-    </style>
-    <style name="TapexLaunch_mist_stack" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#e1ebf3</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_stack_light</item>
-    </style>
-    <style name="TapexLaunch_mist_open_book" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#e1ebf3</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_open_book_light</item>
-    </style>
-    <style name="TapexLaunch_night_bookshelf" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#1b2023</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_bookshelf_dark</item>
-    </style>
-    <style name="TapexLaunch_night_stack" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#1b2023</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_stack_dark</item>
-    </style>
-    <style name="TapexLaunch_night_open_book" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#1b2023</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_open_book_dark</item>
-    </style>
-    <style name="TapexLaunch_dusk_bookshelf" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#332822</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_bookshelf_dark</item>
-    </style>
-    <style name="TapexLaunch_dusk_stack" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#332822</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_stack_dark</item>
-    </style>
-    <style name="TapexLaunch_dusk_open_book" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#332822</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_open_book_dark</item>
-    </style>
-    <style name="TapexLaunch_black_bookshelf" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#111315</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_bookshelf_dark</item>
-    </style>
-    <style name="TapexLaunch_black_stack" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#111315</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_stack_dark</item>
-    </style>
-    <style name="TapexLaunch_black_open_book" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#111315</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_open_book_dark</item>
-    </style>
-    <style name="TapexLaunch_console_bookshelf" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#16251b</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_bookshelf_dark</item>
-    </style>
-    <style name="TapexLaunch_console_stack" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#16251b</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_stack_dark</item>
-    </style>
-    <style name="TapexLaunch_console_open_book" parent="TapexLaunch">
-        <item name="android:windowSplashScreenBackground">#16251b</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_open_book_dark</item>
-    </style>
+    <style name="TapexLaunchNavigation" parent="TapexLaunchBase"/>
+    <style name="TapexLaunchBehavior" parent="TapexLaunchNavigation"/>
+    <style name="TapexLaunch" parent="TapexLaunchBehavior"/>
+    <style name="TapexLaunch_white_bookshelf" parent="TapexLaunch"/>
+    <style name="TapexLaunch_white_stack" parent="TapexLaunch"/>
+    <style name="TapexLaunch_white_open_book" parent="TapexLaunch"/>
+    <style name="TapexLaunch_cream_bookshelf" parent="TapexLaunch"/>
+    <style name="TapexLaunch_cream_stack" parent="TapexLaunch"/>
+    <style name="TapexLaunch_cream_open_book" parent="TapexLaunch"/>
+    <style name="TapexLaunch_sepia_bookshelf" parent="TapexLaunch"/>
+    <style name="TapexLaunch_sepia_stack" parent="TapexLaunch"/>
+    <style name="TapexLaunch_sepia_open_book" parent="TapexLaunch"/>
+    <style name="TapexLaunch_gray_bookshelf" parent="TapexLaunch"/>
+    <style name="TapexLaunch_gray_stack" parent="TapexLaunch"/>
+    <style name="TapexLaunch_gray_open_book" parent="TapexLaunch"/>
+    <style name="TapexLaunch_paper_bookshelf" parent="TapexLaunch"/>
+    <style name="TapexLaunch_paper_stack" parent="TapexLaunch"/>
+    <style name="TapexLaunch_paper_open_book" parent="TapexLaunch"/>
+    <style name="TapexLaunch_linen_bookshelf" parent="TapexLaunch"/>
+    <style name="TapexLaunch_linen_stack" parent="TapexLaunch"/>
+    <style name="TapexLaunch_linen_open_book" parent="TapexLaunch"/>
+    <style name="TapexLaunch_sage_bookshelf" parent="TapexLaunch"/>
+    <style name="TapexLaunch_sage_stack" parent="TapexLaunch"/>
+    <style name="TapexLaunch_sage_open_book" parent="TapexLaunch"/>
+    <style name="TapexLaunch_mist_bookshelf" parent="TapexLaunch"/>
+    <style name="TapexLaunch_mist_stack" parent="TapexLaunch"/>
+    <style name="TapexLaunch_mist_open_book" parent="TapexLaunch"/>
+    <style name="TapexLaunch_night_bookshelf" parent="TapexLaunch"/>
+    <style name="TapexLaunch_night_stack" parent="TapexLaunch"/>
+    <style name="TapexLaunch_night_open_book" parent="TapexLaunch"/>
+    <style name="TapexLaunch_dusk_bookshelf" parent="TapexLaunch"/>
+    <style name="TapexLaunch_dusk_stack" parent="TapexLaunch"/>
+    <style name="TapexLaunch_dusk_open_book" parent="TapexLaunch"/>
+    <style name="TapexLaunch_black_bookshelf" parent="TapexLaunch"/>
+    <style name="TapexLaunch_black_stack" parent="TapexLaunch"/>
+    <style name="TapexLaunch_black_open_book" parent="TapexLaunch"/>
+    <style name="TapexLaunch_console_bookshelf" parent="TapexLaunch"/>
+    <style name="TapexLaunch_console_stack" parent="TapexLaunch"/>
+    <style name="TapexLaunch_console_open_book" parent="TapexLaunch"/>
 </resources>

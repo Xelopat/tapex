@@ -9,8 +9,6 @@ import android.view.WindowManager;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.Switch;
 import android.widget.TextView;
 import org.json.JSONObject;
 
@@ -21,7 +19,7 @@ final class StylePicker {
     private final String key;
     private final JSONObject settings;
     private final Runnable changed;
-    private AlertDialog sheet;
+    private LinearLayout body;
 
     StylePicker(Surface host,ReadingStyles styles,String key,JSONObject settings,Runnable changed){
         this.host=host;
@@ -53,56 +51,23 @@ final class StylePicker {
         view.setFocusable(true);
         view.setOnClickListener(v->click.run());
     }
-    void show(){
-        LinearLayout body=new LinearLayout(host);
-        body.setOrientation(LinearLayout.VERTICAL);
-        int pad=host.dp(20);
-        body.setPadding(pad,host.dp(10),host.dp(12),host.dp(12));
-        LinearLayout title=line(body);
-        title.addView(label(host.getString(R.string.style_profiles),20,Surface.INK,true),new LinearLayout.LayoutParams(0,-2,1));
-        TextView close=label("×",24,Surface.MUTED,false);
-        close.setGravity(Gravity.CENTER);
-        close.setContentDescription(host.getString(android.R.string.cancel));
-        action(close,()->sheet.dismiss());
-        title.addView(close,host.dp(48),host.dp(48));
-
-        Switch scope=new Switch(host);
+    void populate(LinearLayout body){
+        this.body=body;
+        body.removeAllViews();
         boolean local=styles.local(key);
-        scope.setChecked(local);
-        scope.setText(R.string.style_this_book);
-        scope.setTextSize(16);
-        scope.setMinHeight(host.dp(50));
-        scope.setSwitchPadding(host.dp(10));
-        scope.setPadding(0,0,host.dp(8),0);
-        host.themedSwitch(scope);
-        scope.setOnClickListener(v->{
-            if(!local){
-                styles.enable(key,settings);
-                sheet.dismiss();
-                changed.run();
-            }else{
-                scope.setChecked(true);
-                host.dialog().setTitle(R.string.style_restore).setMessage(R.string.style_restore_detail)
-                    .setNegativeButton(R.string.cancel,null)
-                    .setPositiveButton(R.string.apply,(d,w)->{
-                        styles.disable(key,settings);
-                        sheet.dismiss();
-                        changed.run();
-                    }).show();
-            }
-        });
-        body.addView(scope,-1,-2);
-        TextView hint=label(host.getString(local?R.string.style_local_hint:R.string.style_shared_hint),13,Surface.MUTED,false);
-        hint.setPadding(0,0,pad,host.dp(14));
+        TextView hint=label(host.getString(local?R.string.style_local_hint:R.string.style_shared_hint),14,Surface.MUTED,false);
+        hint.setPadding(0,host.dp(8),0,host.dp(14));
         body.addView(hint);
         View divider=new View(host);
         divider.setBackgroundColor(host.appearance.line);
         body.addView(divider,-1,1);
-        TextView add=label(host.getString(R.string.style_save),16,Surface.GREEN,true);
-        add.setMinHeight(host.dp(54));
-        action(add,this::saveAs);
-        body.addView(add,-1,-2);
-        for(String name:styles.names()){
+        java.util.List<String> names=styles.names();
+        if(names.isEmpty()){
+            TextView empty=label(host.getString(R.string.style_empty),15,Surface.INK,false);
+            empty.setPadding(0,host.dp(16),0,host.dp(4));
+            body.addView(empty);
+        }
+        for(String name:names){
             LinearLayout row=line(body);
             boolean match=styles.matches(name,settings);
             TextView select=label(name,16,match?Surface.GREEN:Surface.INK,match);
@@ -115,8 +80,7 @@ final class StylePicker {
                 select.setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,check,null);
             }
             action(select,()->{
-                sheet.dismiss();
-                if(!match){styles.apply(name,settings);changed.run();}
+                if(!match){styles.apply(name,settings);applyChanges();}
             });
             row.addView(select,new LinearLayout.LayoutParams(0,-2,1));
             ImageButton more=new ImageButton(host);
@@ -126,11 +90,15 @@ final class StylePicker {
             action(more,()->manage(name));
             row.addView(more,host.dp(48),host.dp(48));
         }
-        ScrollView scroll=new ScrollView(host);
-        scroll.addView(body);
-        sheet=host.dialog().setView(scroll).create();
-        sheet.getWindow().setGravity(Gravity.BOTTOM);
-        sheet.show();
+        TextView add=label(host.getString(R.string.style_save),16,Surface.GREEN,true);
+        add.setMinHeight(host.dp(54));
+        action(add,this::saveAs);
+        body.addView(add,-1,-2);
+    }
+
+    private void applyChanges(){
+        changed.run();
+        populate(body);
     }
 
     private void saveAs(){
@@ -153,20 +121,19 @@ final class StylePicker {
             }
             styles.save(name,settings);
             prompt.dismiss();
-            reopen();
+            populate(body);
         }));
         prompt.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
         input.requestFocus();
         prompt.show();
     }
-    private void reopen(){sheet.dismiss();show();}
     private void manage(String name){
         host.dialog().setTitle(name).setItems(new String[]{host.getString(R.string.style_replace),host.getString(R.string.delete)},
             (d,which)->host.dialog().setTitle(host.getString(which==0?R.string.style_confirm_replace:R.string.style_confirm_delete,name))
                 .setNegativeButton(R.string.cancel,null)
                 .setPositiveButton(which==0?R.string.save:R.string.delete,(confirm,w)->{
                     if(which==0)styles.save(name,settings);else styles.remove(name);
-                    reopen();
+                    populate(body);
                 }).show()).show();
     }
 }

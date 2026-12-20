@@ -120,12 +120,25 @@ final class WordDefinitions {
             .getJSONObject("query").getJSONArray("pages");
     }
 
-    static String translationPair(String text,String language){
-        boolean cyrillic=text.codePoints().anyMatch(c->Character.UnicodeScript.of(c)==Character.UnicodeScript.CYRILLIC);
-        if(cyrillic)return Arrays.asList("uk","be","bg","mk").contains(language)?language+"|ru":"ru|en";
+    static String translationPair(String text,String language,String nativeLanguage,String secondLanguage){
+        String source=sourceLanguage(text,Locale.forLanguageTag(language).getLanguage());
+        if(source.isEmpty())return "";
+        String target=nativeLanguage;
+        if(source.equals(nativeLanguage))target=source.equals("en")?secondLanguage:"en";
+        return source.equals(target)||target.isEmpty()?"":source+"|"+target;
+    }
+
+    private static String sourceLanguage(String text,String language){
+        // Metadata helps distinguish languages that share a script. Do not
+        // trust a Spanish book tag for a Russian word entered by hand.
+        if(text.codePoints().anyMatch(c->Character.UnicodeScript.of(c)==Character.UnicodeScript.CYRILLIC))
+            return Arrays.asList("uk","be","bg","mk","sr").contains(language)?language:"ru";
         if(text.codePoints().anyMatch(c->Character.UnicodeScript.of(c)==Character.UnicodeScript.LATIN))
-            return Arrays.asList("de","fr","es","it","pl","pt","tr","nl","sv","cs","fi").contains(language)?language+"|ru":"en|ru";
-        if(Arrays.asList("ja","zh","ko","ar","he","hi","el").contains(language))return language+"|ru";
+            return Arrays.asList("de","fr","es","it","pl","pt","tr","nl","sv","cs","fi","ro","da","vi","id","hu").contains(language)?language:"en";
+        if(text.codePoints().anyMatch(c->Character.UnicodeScript.of(c)==Character.UnicodeScript.HIRAGANA||
+            Character.UnicodeScript.of(c)==Character.UnicodeScript.KATAKANA))return "ja";
+        if(text.codePoints().anyMatch(c->Character.UnicodeScript.of(c)==Character.UnicodeScript.HAN))return language.equals("ja")?"ja":"zh";
+        if(Arrays.asList("ja","zh","ko","ar","he","hi","el").contains(language))return language;
         return "";
     }
 
@@ -144,7 +157,7 @@ final class WordDefinitions {
         http.setConnectTimeout(5000);
         http.setReadTimeout(6500);
         http.setUseCaches(false);
-        http.setRequestProperty("User-Agent","TapexReader/0.18 (https://tapex.xelopat.ru/)");
+        http.setRequestProperty("User-Agent","TapexReader/0.18 (https://tapex-reader.ru/)");
         try{
             if(http.getResponseCode()!=200)throw new IOException("Dictionary unavailable");
             try(InputStream input=http.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){

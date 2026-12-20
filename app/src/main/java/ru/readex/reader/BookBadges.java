@@ -70,6 +70,8 @@ final class BookBadges extends LinearLayout {
         return tag;
     }
 
+    boolean hasBadge(){return copies.getVisibility()==VISIBLE||demo.getVisibility()==VISIBLE;}
+
     void reset(){
         if(check!=null)check.cancel(false);
         check=null;

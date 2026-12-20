@@ -26,7 +26,6 @@ final class ReadAloudBridge {
     private final WebView web;
     private final String book, title;
     private WebMessagePort port;
-    private int reportedSection=-1;
     private String session;
     private AlertDialog timerDialog;
     private boolean visible;
@@ -36,21 +35,25 @@ final class ReadAloudBridge {
         @Override public void onReceive(Context context,Intent intent){
             ReadAloudService service=ReadAloudService.forBook(book);
             if(service==null)closePort();
-            else if(port!=null&&service.spokenSection()!=reportedSection){
-                // OCR must keep up even while the screen is off and the UI cursor is suspended.
-                reportedSection=service.spokenSection();
-                if(reportedSection>=0)try{port.postMessage(new WebMessage("page:"+reportedSection));}
-                catch(IllegalStateException closed){closePort();}
-            }
             if(visible)refresh();
+            if(book.equals(intent.getStringExtra("missing-engine"))){
+                if(!visible||host.isFinishing()){
+                    android.widget.Toast.makeText(host,R.string.tts_unavailable,android.widget.Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                host.dialog().setTitle(R.string.tts_unavailable).setMessage(R.string.speech_retry_hint)
+                    .setPositiveButton(R.string.speech_setup,(d,w)->SpeechSettings.openSystem(host))
+                    .setNeutralButton(R.string.net_retry,(d,w)->toggle())
+                    .setNegativeButton(android.R.string.cancel,null).show();
+            }
         }
     };
 
     ReadAloudBridge(ReaderActivity host,WebView web,String book,String title){
         this.host=host;this.web=web;this.book=book;this.title=title;
         IntentFilter filter=new IntentFilter(ReadAloudService.STATUS);
-        if(Build.VERSION.SDK_INT>=33)host.registerReceiver(status,filter,Context.RECEIVER_NOT_EXPORTED);
-        else host.registerReceiver(status,filter);
+        androidx.core.content.ContextCompat.registerReceiver(host,status,filter,
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
     }
 
     void refresh(){
@@ -148,7 +151,6 @@ final class ReadAloudBridge {
             else host.startForegroundService(command(ReadAloudService.START).putExtra("title",title));
             WebMessagePort[] channel=web.createWebMessageChannel();
             port=channel[0];
-            reportedSection=-1;
             port.setWebMessageCallback(new WebMessagePort.WebMessageCallback(){
                 @Override public void onMessage(WebMessagePort source,WebMessage message){
                     if(source==port)receive(message.getData());

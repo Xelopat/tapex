@@ -9,9 +9,8 @@ import android.speech.tts.TextToSpeech;
 import android.speech.tts.Voice;
 import java.util.Locale;
 import android.widget.Button;
-import android.widget.CheckBox;
+import android.widget.Switch;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -63,95 +62,122 @@ final class SpeechSettings {
         return speech.setLanguage(locale)>=TextToSpeech.LANG_AVAILABLE;
     }
 
-    static android.app.AlertDialog show(ReadingSettingsActivity host,SpeechPreview preview){
-        SharedPreferences saved=prefs(host);
-        ScrollView scroll=new ScrollView(host);
-        LinearLayout form=new LinearLayout(host);
-        form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(host.dp(22),host.dp(8),host.dp(22),host.dp(12));
-        scroll.addView(form);
-        Button voice=new Button(host,null,android.R.attr.borderlessButtonStyle);
-        voice.setAllCaps(false);
-        voice.setTextColor(host.appearance.accent);
-        form.addView(voice);
-        CheckBox defaults=new CheckBox(host);
-        defaults.setText(R.string.speech_defaults);
-        defaults.setMinHeight(host.dp(48));
-        form.addView(defaults);
-        SeekBar rate=slider(host,form,R.string.speech_rate,value(host,RATE),300);
-        SeekBar pitch=slider(host,form,R.string.speech_pitch,value(host,PITCH),200);
-        defaults.setOnCheckedChangeListener((box,system)->{
-            rate.setEnabled(!system);
-            pitch.setEnabled(!system);
-            if(system){
-                rate.setProgress(Settings.Secure.getInt(host.getContentResolver(),"tts_default_rate",100)/5);
-                pitch.setProgress(Settings.Secure.getInt(host.getContentResolver(),"tts_default_pitch",100)/5);
-            }
-        });
-        defaults.setChecked(!saved.contains(RATE));
-        CheckBox pauses=new CheckBox(host);
-        pauses.setText(R.string.speech_breaks);
-        pauses.setChecked(breaks(host));
-        pauses.setMinHeight(host.dp(48));
-        form.addView(pauses);
-        Button listen=new Button(host);
-        listen.setText(R.string.speech_preview);
-        listen.setAllCaps(false);
-        listen.setTextColor(host.appearance.paper);
-        listen.setBackgroundTintList(android.content.res.ColorStateList.valueOf(host.appearance.accent));
-        listen.setStateListAnimator(null);
-        SpeechVoices.Listen sample=(button,pkg,id)->preview.toggle(button,pkg,id,
-            defaults.isChecked()?Settings.Secure.getInt(host.getContentResolver(),"tts_default_rate",100):rate.getProgress()*5,
-            defaults.isChecked()?Settings.Secure.getInt(host.getContentResolver(),"tts_default_pitch",100):pitch.getProgress()*5);
-        SpeechVoices voices=new SpeechVoices(host,preview,voice,saved,sample);
-        listen.setOnClickListener(v->sample.sample(listen,voices.engine,voices.voice));
-        form.addView(listen);
-        Button system=new Button(host,null,android.R.attr.borderlessButtonStyle);
-        system.setText(R.string.speech_system);
-        system.setAllCaps(false);
-        system.setOnClickListener(v->{
-            try{host.startActivity(new Intent("com.android.settings.TTS_SETTINGS"));}
-            catch(ActivityNotFoundException|SecurityException unavailable){
+    static void openSystem(android.app.Activity host){
+        try{host.startActivity(new Intent("com.android.settings.TTS_SETTINGS"));}
+        catch(ActivityNotFoundException|SecurityException unavailable){
+            try{host.startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS));}
+            catch(ActivityNotFoundException|SecurityException missing){
                 Toast.makeText(host,R.string.tts_unavailable,Toast.LENGTH_SHORT).show();
             }
-        });
-        form.addView(system);
-        TextView help=new TextView(host);
-        help.setText(R.string.speech_help);
-        help.setTextSize(14);
-        form.addView(help);
-        Runnable resume=ReadAloudService.pauseForSettings();
-        return host.dialog().setTitle(R.string.speech_settings).setView(scroll)
-            .setOnDismissListener(dialog->{voices.close();preview.stop();resume.run();})
-            .setNegativeButton(R.string.cancel,null)
-            .setPositiveButton(R.string.save,(dialog,which)->{
-                SharedPreferences.Editor edit=saved.edit();
-                if(defaults.isChecked())edit.remove(RATE).remove(PITCH);
-                else edit.putInt(RATE,rate.getProgress()*5).putInt(PITCH,pitch.getProgress()*5);
-                voices.save(edit);
-                edit.putBoolean("breaks",pauses.isChecked()).apply();
-                ReadAloudService.settingsChanged();
-            }).show();
+        }
     }
 
-    private static SeekBar slider(ReadingSettingsActivity host,LinearLayout form,int label,int value,int max){
-        TextView title=new TextView(host);
-        title.setTextSize(16);
-        form.addView(title);
-        SeekBar bar=new SeekBar(host);
-        bar.setMin(10);
-        bar.setMax(max/5);
-        bar.setContentDescription(host.getString(label));
-        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            public void onProgressChanged(SeekBar view,int progress,boolean user){
-                title.setText(host.getString(label)+"  "+progress*5+"%");
+    static final class Page {
+        private final ReadingSettingsActivity host;
+        private final SharedPreferences saved;
+        private final SpeechPreview preview;
+        private final SpeechVoices voices;
+        private final Switch defaults,pauses;
+        private final LinearLayout custom;
+        private final SeekBar rate,pitch;
+        private boolean dirty;
+
+        Page(ReadingSettingsActivity host,LinearLayout form){
+            this.host=host;
+            saved=prefs(host);
+            preview=new SpeechPreview(host);
+            TextView voice=host.navigationRow(R.string.speech_voice,"",this::chooseVoice);
+            defaults=toggle(form,R.string.speech_defaults,!saved.contains(RATE));
+            custom=new LinearLayout(host);
+            custom.setOrientation(LinearLayout.VERTICAL);
+            form.addView(custom,-1,-2);
+            rate=host.slider(custom,host.getString(R.string.speech_rate),10,60,value(host,RATE)/5,
+                n->n*5+"%",n->dirty=true);
+            pitch=host.slider(custom,host.getString(R.string.speech_pitch),10,40,value(host,PITCH)/5,
+                n->n*5+"%",n->dirty=true);
+            updateDefaults();
+            defaults.setOnCheckedChangeListener((box,system)->{
+                dirty=true;
+                updateDefaults();
+            });
+            pauses=toggle(form,R.string.speech_breaks,breaks(host));
+            pauses.setOnCheckedChangeListener((box,checked)->dirty=true);
+
+            Button listen=new Button(host);
+            listen.setText(R.string.speech_preview);
+            listen.setAllCaps(false);
+            host.bindAppearance(listen,a->{
+                listen.setTextColor(a.paper);
+                android.graphics.drawable.GradientDrawable shape=new android.graphics.drawable.GradientDrawable();
+                shape.setColor(a.accent);
+                shape.setCornerRadius(host.dp(12));
+                listen.setBackgroundTintList(null);
+                listen.setBackground(new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(a.pressed),shape,null));
+                listen.setPadding(host.dp(18),host.dp(7),host.dp(18),host.dp(7));
+            });
+            listen.setStateListAnimator(null);
+            SpeechVoices.Listen sample=(button,pkg,id)->preview.toggle(button,pkg,id,
+                defaults.isChecked()?systemValue(RATE):rate.getProgress()*5,
+                defaults.isChecked()?systemValue(PITCH):pitch.getProgress()*5);
+            voices=new SpeechVoices(host,preview,voice,saved,sample,()->dirty=true);
+            listen.setOnClickListener(v->sample.sample(listen,voices.engine,voices.voice));
+            listen.setMinHeight(host.dp(48));
+            android.widget.LinearLayout.LayoutParams box=new android.widget.LinearLayout.LayoutParams(-2,-2);
+            box.gravity=android.view.Gravity.END;
+            form.addView(listen,box);
+
+            TextView help=new TextView(host);
+            help.setText(R.string.speech_help);
+            help.setTextSize(14);
+            host.themedText(help,Surface.MUTED,android.graphics.Typeface.NORMAL);
+            help.setPadding(0,host.dp(8),0,host.dp(12));
+            form.addView(help);
+            host.navigationRow(R.string.speech_system,null,()->openSystem(host));
+        }
+
+        private void chooseVoice(){voices.engines();}
+
+        private Switch toggle(LinearLayout form,int label,boolean checked){
+            Switch control=new Switch(host);
+            control.setText(label);
+            control.setTextSize(16);
+            control.setMinHeight(host.dp(52));
+            control.setSwitchPadding(host.dp(12));
+            control.setChecked(checked);
+            host.themedSwitch(control);
+            form.addView(control,-1,-2);
+            return control;
+        }
+
+        private int systemValue(String key){
+            return Settings.Secure.getInt(host.getContentResolver(),"tts_default_"+key,100);
+        }
+
+        void updateDefaults(){
+            boolean system=defaults.isChecked();
+            custom.setVisibility(system?android.view.View.GONE:android.view.View.VISIBLE);
+            if(system){
+                rate.setProgress(systemValue(RATE)/5);
+                pitch.setProgress(systemValue(PITCH)/5);
             }
-            public void onStartTrackingTouch(SeekBar view){}
-            public void onStopTrackingTouch(SeekBar view){}
-        });
-        bar.setProgress(value/5);
-        title.setText(host.getString(label)+"  "+bar.getProgress()*5+"%");
-        form.addView(bar,new LinearLayout.LayoutParams(-1,host.dp(48)));
-        return bar;
+        }
+
+        void pause(){
+            preview.stop();
+            if(!dirty)return;
+            SharedPreferences.Editor edit=saved.edit();
+            if(defaults.isChecked())edit.remove(RATE).remove(PITCH);
+            else edit.putInt(RATE,rate.getProgress()*5).putInt(PITCH,pitch.getProgress()*5);
+            voices.save(edit);
+            edit.putBoolean("breaks",pauses.isChecked()).apply();
+            dirty=false;
+            ReadAloudService.settingsChanged();
+        }
+
+        void close(){
+            pause();
+            voices.close();
+        }
     }
 }

@@ -28,3 +28,10 @@ export function bookmarkNeighbors(bookmarks,position,sections){
     }
     return [before?.bookmark,after?.bookmark]
 }
+
+// Undo only the newly saved quote, never another copy or a subsequently edited note.
+export function quoteUndoIndex(notes,created){
+    if(!created?.noteId||!created.quote)return -1
+    return notes.findIndex(note=>note.noteId===created.noteId&&note.quote===created.quote&&
+        !note.note&&!note.tags?.length)
+}

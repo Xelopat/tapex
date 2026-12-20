@@ -29,7 +29,7 @@ abstract class IllustratedCard extends View {
     private List<CardDesign> designs;
     private CardDesign design;
     private ImageButton gallery;
-    private CardGroups.Navigation navigation;
+    private android.widget.Button category;
     private Runnable redraw;
 
     IllustratedCard(Context context){
@@ -39,9 +39,10 @@ abstract class IllustratedCard extends View {
         slop=ViewConfiguration.get(context).getScaledTouchSlop();
     }
 
-    FrameLayout preview(Surface host){
+    FrameLayout preview(Surface host,boolean withGalleryButton){
         FrameLayout container=new FrameLayout(host);
         container.addView(this,new FrameLayout.LayoutParams(-1,-2));
+        if(!withGalleryButton)return container;
         gallery=new ImageButton(host);
         gallery.setImageResource(R.drawable.card_gallery);
         gallery.setContentDescription(host.getString(R.string.card_gallery));
@@ -59,7 +60,11 @@ abstract class IllustratedCard extends View {
     }
 
     private void updateGallery(){
-        if(navigation!=null)navigation.update();
+        if(category!=null){
+            category.setText(CardGroups.title((Surface)getContext(),group()));
+            category.setContentDescription(getContext().getString(R.string.card_gallery)+", "+category.getText());
+            category.setEnabled(isEnabled());
+        }
         if(gallery==null)return;
         gallery.setVisibility(wrapped()?GONE:VISIBLE);
         gallery.setEnabled(isEnabled());
@@ -74,8 +79,25 @@ abstract class IllustratedCard extends View {
     String designName(){return design.name(getContext());}
     int group(){return design.group();}
     View navigation(Surface host){
-        navigation=new CardGroups.Navigation(host,this);
-        return navigation;
+        // The album title opens the thumbnails. Personal photos are an album too.
+        category=CardGroups.dropdown(host);
+        category.setMaxLines(2);
+        category.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        category.setOnClickListener(v->showGallery());
+        androidx.core.view.ViewCompat.addAccessibilityAction(this,host.getString(R.string.card_previous),
+            (view,args)->stepFromAccessibility(-1));
+        androidx.core.view.ViewCompat.addAccessibilityAction(this,host.getString(R.string.card_next),
+            (view,args)->stepFromAccessibility(1));
+        updateGallery();
+        FrameLayout row=new FrameLayout(host);
+        row.addView(category,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
+        return row;
+    }
+    private boolean stepFromAccessibility(int step){
+        if(!isEnabled()||wrapped())return false;
+        String old=designId();
+        changeDesign(step);
+        return !designId().equals(old);
     }
     CardCatalog.Entry layoutEntry(){return design.download;}
     boolean accepts(CardDesign candidate){return true;}
@@ -103,7 +125,7 @@ abstract class IllustratedCard extends View {
 
     List<CardDesign> backgrounds(){return java.util.Collections.unmodifiableList(designs);}
 
-    private void showGallery(){
+    void showGallery(){
         if(isEnabled()&&!wrapped()&&getContext() instanceof Surface){
             reloadDesigns();
             CardGallery.show((Surface)getContext(),this,group());
@@ -121,13 +143,6 @@ abstract class IllustratedCard extends View {
         for(CardDesign d:designs)if(d.group()==group&&d.id.equals(id)&&accepts(d))return d;
         for(CardDesign d:designs)if(d.group()==group&&accepts(d))return d;
         return null;
-    }
-
-    void chooseGroup(int target){
-        if(!isEnabled()||wrapped())return;
-        CardDesign choice=preferred(target);
-        if(choice==null||target==group())CardGallery.show((Surface)getContext(),this,target);
-        else select(choice);
     }
 
     void changeDesign(int step){

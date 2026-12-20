@@ -28,7 +28,7 @@ final class QuoteCard extends IllustratedCard {
         paint.setTextSize(size);
         return StaticLayout.Builder.obtain(text,0,text.length(),paint,width)
             .setAlignment(Layout.Alignment.ALIGN_CENTER)
-            .setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED)
+            .setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED)
             .setIncludePad(!compact)
             .setLineSpacing(0,compact?1f:1.08f).build();
     }
@@ -139,7 +139,7 @@ final class QuoteCard extends IllustratedCard {
             LinearLayout body=new LinearLayout(host);
             body.setOrientation(LinearLayout.VERTICAL);
             ScrollView scroll=new ScrollView(host);
-            FrameLayout frame=card.preview(host);
+            FrameLayout frame=card.preview(host,false);
             scroll.addView(frame,-1,-2);
             body.addView(scroll,new LinearLayout.LayoutParams(-1,-2,1));
             body.addView(card.navigation(host),-1,-2);

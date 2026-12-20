@@ -61,16 +61,7 @@ final class NetworkLibrary implements View.OnAttachStateChangeListener {
         results.setVisibility(View.GONE);
         ((LinearLayout)scroll.getParent()).addView(results,new LinearLayout.LayoutParams(-1,-2));
         a=host.appearance;saved=host.getSharedPreferences("network-libraries",0);
-        try{
-            JSONArray list=new JSONArray(saved.getString("sources","[]"));
-            for(int i=0;i<list.length();i++){
-                JSONObject item=list.getJSONObject(i);
-                sources.add(new Source(item.getString("name"),item.getString("url"),item.optBoolean("calibre")));
-            }
-        }catch(JSONException ignored){}
-        sources.removeIf(Source::builtin);
-        sources.add(new Source("Fantasy Worlds",Source.FANTASY,false));
-        sources.add(new Source("CoolLib",Source.COOLLIB,false));
+        sources.addAll(customSources(saved));
         sources.add(new Source(s(R.string.net_moshkov),Opds.MOSHKOV,false));
         sources.add(new Source(s(R.string.net_wiki),CatalogBooks.WIKI,false));
         Source tolstoy=new Source("Tolstoy.ru",CatalogBooks.TOLSTOY,false);
@@ -85,6 +76,19 @@ final class NetworkLibrary implements View.OnAttachStateChangeListener {
 
     @Override public void onViewAttachedToWindow(View view){}
     @Override public void onViewDetachedFromWindow(View view){dispose();}
+
+    static List<Source> customSources(android.content.SharedPreferences saved){
+        List<Source> sources=new ArrayList<>();
+        try{
+            JSONArray list=new JSONArray(saved.getString("sources","[]"));
+            for(int i=0;i<list.length();i++){
+                JSONObject item=list.getJSONObject(i);
+                Source source=new Source(item.getString("name"),item.getString("url"),item.optBoolean("calibre"));
+                if(!source.builtin())sources.add(source);
+            }
+        }catch(JSONException ignored){}
+        return sources;
+    }
 
     private void save(){
         if(!term.isEmpty())pendingSearch=term;
@@ -150,7 +154,7 @@ final class NetworkLibrary implements View.OnAttachStateChangeListener {
         row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
         if(item!=null){
             if(!item.builtin()){
-                ImageButton more=host.iconButton(R.drawable.library_more,s(R.string.edit)+" · "+name,()->edit(item,item.calibre));
+                ImageButton more=host.iconButton(R.drawable.library_more,s(R.string.edit)+", "+name,()->edit(item,item.calibre));
                 more.setBackground(host.buttonBackground(Color.TRANSPARENT,a.pressed,20));
                 row.addView(more,dp(42),dp(44));
             }
@@ -173,6 +177,10 @@ final class NetworkLibrary implements View.OnAttachStateChangeListener {
         b.setMinHeight(dp(48));p.topMargin=dp(8);form.addView(b,p);
     }
 
+    void home(String initial){
+        home();
+        if(!initial.isEmpty())results.prefill(initial);
+    }
     void home(){
         history.clear();source=null;client=null;overlay=editing=false;
         if(!managing){
@@ -182,25 +190,24 @@ final class NetworkLibrary implements View.OnAttachStateChangeListener {
             return;
         }
         reset(s(R.string.net_library));
+        row(R.drawable.library_server,a.accent,s(R.string.net_calibre),s(R.string.net_calibre_hint),
+                R.drawable.library_disclosure,()->edit(null,true),null);
+        row(R.drawable.library_plus,a.accent,s(R.string.net_add),s(R.string.net_add_hint),
+                R.drawable.library_disclosure,()->edit(null,false),null);
         note(s(R.string.net_settings_hint),a.muted);
         for(Source item:sources){
             boolean lib=item.url.equals(Opds.MOSHKOV),gut=item.url.equals(Opds.GUTENBERG);
             int glyph=item.index()?R.drawable.library_classics:lib?R.drawable.library_volumes:gut?R.drawable.library_classics:
                     item.calibre?R.drawable.library_server:R.drawable.library_network;
             int tint=lib?(a.dark?0xffa3d8c6:0xff2b715e):gut?(a.dark?0xffffc292:0xff975825):a.accent;
-            String hint=item.url.equals(Source.FANTASY)?s(R.string.net_fantasy_hint):
-                    item.url.equals(Source.COOLLIB)?s(R.string.net_coollib_hint):
-                    item.url.equals(CatalogBooks.WIKI)?s(R.string.net_wiki_hint):
+            String hint=item.url.equals(CatalogBooks.WIKI)?s(R.string.net_wiki_hint):
                     item.url.equals(CatalogBooks.TOLSTOY)?s(R.string.net_tolstoy_hint):lib?s(R.string.net_moshkov_hint):gut?s(R.string.net_gutenberg_hint):android.net.Uri.parse(item.url).getAuthority();
             row(glyph,tint,item.name,hint,0,()->connect(item),item);
         }
         View divider=new View(host);divider.setBackgroundColor(a.line);
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,1);p.setMargins(dp(6),dp(12),dp(6),dp(10));
         form.addView(divider,p);
-        row(R.drawable.library_server,a.accent,s(R.string.net_calibre),s(R.string.net_calibre_hint),
-                R.drawable.library_disclosure,()->edit(null,true),null);
-        row(R.drawable.library_plus,a.accent,s(R.string.net_add),s(R.string.net_add_hint),
-                R.drawable.library_disclosure,()->edit(null,false),null);
+
     }
 
     private EditText field(String hint,String value,int type){
@@ -218,20 +225,40 @@ final class NetworkLibrary implements View.OnAttachStateChangeListener {
         editing=true;
         reset(s(previous!=null?R.string.edit:calibre?R.string.net_calibre:R.string.net_add));
         note(s(calibre?R.string.net_calibre_help:R.string.net_opds_help),a.muted);
+        TextView addressLabel=text(s(R.string.net_address),14,a.ink,true);
+        addressLabel.setPadding(dp(6),dp(10),dp(6),dp(4));
+        form.addView(addressLabel);
         EditText url=field(calibre?"192.168.1.10:8080":"https://example.org/opds",previous==null?"":previous.url,
                 InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
-        url.setContentDescription(s(R.string.net_address));
+        url.setId(View.generateViewId());
+        addressLabel.setLabelFor(url.getId());
+        TextView error=text("",14,a.danger,false);
+        error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        error.setPadding(dp(6),0,dp(6),dp(10));
+        error.setVisibility(View.GONE);
+        form.addView(error);
+        url.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence value,int start,int count,int after){}
+            public void onTextChanged(CharSequence value,int start,int before,int count){error.setVisibility(View.GONE);}
+            public void afterTextChanged(android.text.Editable value){}
+        });
         EditText name=field(s(R.string.net_name),previous==null?"":previous.name,InputType.TYPE_CLASS_TEXT);
         Runnable submit=()->{
             URL endpoint;
-            try{endpoint=Opds.url(url.getText().toString(),calibre);}
-            catch(Exception invalid){url.setError(s(R.string.net_address_error));return;}
+            String raw=url.getText().toString().trim();
+            try{endpoint=Opds.url(raw,calibre);}
+            catch(Exception invalid){
+                error.setText(raw.isEmpty()?(calibre?R.string.net_host_missing:R.string.net_address_missing):
+                    raw.matches("^(?:[^/]+://)?[^/?#]*@.*")?R.string.net_address_login:R.string.net_address_error);
+                error.setVisibility(View.VISIBLE);
+                return;
+            }
             String address=Source.canonical(endpoint.toString());
             String label=name.getText().toString().trim();
             if(label.isEmpty())label=calibre?"Calibre":endpoint.getHost();
             if(address.equals(Opds.MOSHKOV)||address.equals(Opds.GUTENBERG)||
                     sources.stream().anyMatch(it->it!=previous&&it.url.equals(address))){
-                url.setError(s(R.string.net_existing));return;
+                error.setText(R.string.net_existing);error.setVisibility(View.VISIBLE);return;
             }
             Source item=new Source(label,address,calibre);
             if(previous!=null)item.enabled=previous.enabled;
@@ -258,7 +285,8 @@ final class NetworkLibrary implements View.OnAttachStateChangeListener {
     }
 
     private void showSearch(){
-        reset(s(R.string.net_find));global=true;
+        reset(s(R.string.net_title));global=true;
+        results.sourceCount((int)sources.stream().filter(src->src.enabled).count());
         scroll.setVisibility(View.GONE);
         results.show(position,term,this::searchAll,true,!term.isEmpty());
         updateSearch();
@@ -328,10 +356,7 @@ final class NetworkLibrary implements View.OnAttachStateChangeListener {
         rows.addAll(actions.values());
         String status;
         if(term.isEmpty()){
-            List<String> names=new ArrayList<>();
-            for(Source item:sources)if(item.enabled)names.add(item.name);
-            status=names.isEmpty()?s(R.string.net_no_sources):names.size()<=4?String.join(", ",names):
-                    host.getString(R.string.net_source_count,names.size());
+            status=sources.stream().anyMatch(src->src.enabled)?"":s(R.string.net_no_sources);
         }else if(received<expected)status=host.getString(R.string.net_wait,received,expected);
         else if(matches.isEmpty())status=s(actions.isEmpty()?R.string.net_none:R.string.net_check_sources);
         else status=host.getString(R.string.net_matches,matches.size());

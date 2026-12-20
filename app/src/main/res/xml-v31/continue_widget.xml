@@ -1,0 +1,5 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:initialLayout="@layout/continue_widget" android:previewLayout="@layout/continue_widget"
+    android:minWidth="180dp" android:minHeight="48dp" android:minResizeWidth="154dp"
+    android:targetCellWidth="3" android:targetCellHeight="1" android:resizeMode="horizontal"
+    android:description="@string/widget_description" android:widgetCategory="home_screen" android:updatePeriodMillis="0"/>

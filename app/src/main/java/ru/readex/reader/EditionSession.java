@@ -56,12 +56,9 @@ final class EditionSession extends WebViewClient implements AutoCloseable {
     private void start(JSONArray data){
         if(closed)return;
         spec=data;
-        view=new WebView(context);
-        WebSettings settings=view.getSettings();
-        settings.setJavaScriptEnabled(true);
-        settings.setDomStorageEnabled(true);
-        settings.setAllowFileAccess(false);
-        settings.setAllowContentAccess(false);
+        view=ReaderWeb.create(()->new WebView(context));
+        if(view==null){fail();return;}
+        ReaderWeb.configure(view,true);
         view.setWebViewClient(this);
         view.loadUrl(PAGE);
     }
