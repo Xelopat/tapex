@@ -17,6 +17,7 @@ import android.widget.ListView;
 
 import java.util.function.BooleanSupplier;
 
+@android.annotation.SuppressLint("ViewConstructor") // Created in code with its host, never inflated from XML.
 final class LibraryRefreshLayout extends FrameLayout {
     private static final float PULL_RESISTANCE=.42f,TRIGGER_FRACTION=.33f;
     private static final long MIN_REFRESH_VISIBLE_MS=420;

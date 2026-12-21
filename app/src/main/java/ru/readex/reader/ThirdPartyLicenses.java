@@ -33,7 +33,7 @@ final class ThirdPartyLicenses {
             new Entry("bitjs","vendor/bitjs/LICENSE"),
             new Entry("SheetJS CFB","vendor/cfb/LICENSE"),
             new Entry("S Pen Remote Open SDK","licenses/S-Pen-Remote-Open-SDK.txt"),
-            new Entry("OkHttp, Okio, AndroidX","licenses/Cloud-NOTICE.txt","vendor/cfb/LICENSE"),
+            new Entry("AndroidX, OkHttp, Okio, Kotlin, Guava","licenses/Cloud-NOTICE.txt","vendor/cfb/LICENSE"),
             new Entry("PDF.js","vendor/pdfjs/NOTICE","vendor/pdfjs/LICENSE"),
             new Entry("Google Play services","licenses/Google-Play.txt"),
             new Entry("Google Play services — Third-party notices","licenses/Google-Third-Party.txt"),

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Android splash icon canvas without an icon background. LaunchScreen uses the same 288dp bounds. -->
+<vector xmlns:tools="http://schemas.android.com/tools" tools:ignore="VectorRaster"
+    xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="288dp" android:height="288dp"
     android:viewportWidth="108" android:viewportHeight="108">
     <group android:translateX="7.04" android:translateY="9.34" android:scaleX=".88" android:scaleY=".88">

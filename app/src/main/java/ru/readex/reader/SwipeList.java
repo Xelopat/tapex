@@ -14,7 +14,9 @@ import java.util.function.Consumer;
 import java.util.function.IntFunction;
 
 /** The two collections share one contextual toolbar and the same gestures. */
+@android.annotation.SuppressLint("ViewConstructor") // Created in code with its host, never inflated from XML.
 final class SwipeList<T> extends ListView {
+    @android.annotation.SuppressLint("ViewConstructor") // Created in code with its host, never inflated from XML.
     static final class SelectionBar extends LinearLayout {
         private final View tabs;
         private final TextView count;
@@ -61,7 +63,7 @@ final class SwipeList<T> extends ListView {
             int n=list.getCheckedItemCount();
             String description=getContext().getString(R.string.files_selected_count,n);
             count.setContentDescription(description);
-            count.setText(Integer.toString(n));
+            count.setText(String.format(getResources().getConfiguration().getLocales().get(0),"%d",n));
             boolean full=n==list.getCount();
             all.setImageResource(full?R.drawable.library_checked:R.drawable.library_unchecked);
             all.setContentDescription(getContext().getString(full?R.string.unselect_all:R.string.select_all));

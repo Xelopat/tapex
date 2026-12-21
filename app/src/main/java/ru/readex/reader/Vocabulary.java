@@ -461,6 +461,8 @@ final class Vocabulary {
             public int getCount(){return visible.size();}
             public Word getItem(int i){return visible.get(i);}
             public long getItemId(int i){return i;}
+            // Android 10 renamed the constant owner. The inlined value equals Layout.BREAK_STRATEGY_SIMPLE (API 23).
+            @android.annotation.SuppressLint("InlinedApi")
             public View getView(int i,View recycled,ViewGroup parent){
                 Word word=getItem(i);
                 LinearLayout row=(LinearLayout)recycled;

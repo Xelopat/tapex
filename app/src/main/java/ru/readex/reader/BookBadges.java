@@ -13,6 +13,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 
 /** Recycled with the row. A late result must never mark a different book. */
+@android.annotation.SuppressLint("ViewConstructor") // Created in code with its host, never inflated from XML.
 final class BookBadges extends LinearLayout {
     private final TextView demo,copies;
     private Future<?> check;

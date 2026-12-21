@@ -20,6 +20,7 @@ import android.widget.FrameLayout;
 
 import java.util.concurrent.CompletableFuture;
 
+@android.annotation.SuppressLint("ViewConstructor") // Created in code with its host, never inflated from XML.
 final class ReadingPageTurn extends View {
     private final WebView web;
     private final Window window;

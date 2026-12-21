@@ -137,6 +137,8 @@ class Book {
         String identity=physicalIdentity(uri.toString());
         return identity.startsWith("/")?identity:null;
     }
+    // These are legacy input aliases used to deduplicate old imports. All I/O uses the resolved root.
+    @android.annotation.SuppressLint("SdCardPath")
     private static String physicalIdentity(String location) {
         String root=Environment.getExternalStorageDirectory().getAbsolutePath();
         String path=location;

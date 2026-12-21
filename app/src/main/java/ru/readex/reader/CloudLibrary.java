@@ -236,17 +236,41 @@ final class CloudLibrary {
         }
     }
 
+    private static void checkDownloadSpace(Context app,long size)throws CloudFiles.Problem{
+        if(size<=0)return;
+        File root=app.getFilesDir();
+        // Avoid querying cache quotas for every volume in a batch. Do not evict other apps'
+        // caches based on a size reported by a remote catalog.
+        if(new android.os.StatFs(root.getAbsolutePath()).getAvailableBytes() >= size)return;
+        android.os.storage.StorageManager storage=app.getSystemService(android.os.storage.StorageManager.class);
+        if(storage!=null){
+            try{
+                if(storage.getAllocatableBytes(storage.getUuidForPath(root))>=size)return;
+            }catch(IOException|SecurityException|UnsupportedOperationException ignored){
+                // If the filesystem cannot report quotas, rely on the free space check above.
+            }
+        }
+        throw new CloudFiles.Problem(R.string.sync_no_space);
+    }
+
     private static Book fetchBook(Context app,BookSource files,SharedPreferences p,Remote remote)throws Exception{
         String digest=remote.digest;
         File dir=new File(app.getFilesDir(),"transferred-books/"+digest);
-        long space=app.getFilesDir().getUsableSpace();
-        if(space>0&&space<remote.size)throw new CloudFiles.Problem(R.string.sync_no_space);
+        checkDownloadSpace(app,remote.size);
         if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException();
         File target=new File(dir,remote.name);
         if(target.exists())throw new CloudFiles.Problem(R.string.sync_book_failed);
         File temp=File.createTempFile("download-",".part",dir);
         try{
-            files.getBook(p.getString("account",null),digest,remote.size,temp);
+            try{
+                files.getBook(p.getString("account",null),digest,remote.size,temp);
+            }catch(IOException failure){
+                // The device can run out of space after the initial check.
+                if(failure.getCause() instanceof android.system.ErrnoException &&
+                    ((android.system.ErrnoException)failure.getCause()).errno==android.system.OsConstants.ENOSPC)
+                    throw new CloudFiles.Problem(R.string.sync_no_space);
+                throw failure;
+            }
             if(target.exists()||!temp.renameTo(target))throw new CloudFiles.Problem(R.string.sync_book_failed);
             Book book=new Book(remote.name,target.getAbsolutePath(),remote.title,remote.author,target.lastModified(),
                 target.length(),"",remote.series,remote.volume,remote.seriesKeyOverride);

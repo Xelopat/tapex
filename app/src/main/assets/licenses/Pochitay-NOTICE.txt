@@ -5,4 +5,19 @@ The original Tapex code is licensed under the GNU General Public License,
 version 3 or (at your option) any later version (GPL-3.0-or-later).
 Third-party components retain their own license terms.
 
+Additional permission under GNU GPL version 3 section 7
+
+For the Tapex code covered by the copyright of Xelopat, Xelopat grants
+permission to link or combine that code with the Google Play services Android
+client libraries for authorization and their required dependencies, solely
+to enable optional synchronization with Google Drive, and to convey the
+resulting combination. The permission applies to the modules identified in
+Google-Play.txt. The Corresponding Source for the covered Tapex code must
+still be provided in accordance with the GPL.
+
+This permission does not apply to code owned by others, change any
+third-party license or grant rights to redistribute Google's libraries.
+Those rights must be obtained under the applicable terms. You may remove
+this additional permission as provided in section 7 of the GPL.
+
 Source code: https://github.com/Xelopat/tapex

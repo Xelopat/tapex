@@ -12,6 +12,7 @@ import java.util.*;
 import java.util.function.Consumer;
 
 /** Virtualized shelves. Only the positive button changes the saved order. */
+@android.annotation.SuppressLint("ViewConstructor") // Created in code with its host, never inflated from XML.
 final class ShelfOrderDialog extends ListView {
     private final Surface host;
     private final CoverLoader covers;

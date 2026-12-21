@@ -152,6 +152,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\inspect-readers.ps1
 
 Код «Tapex» доступен по GNU General Public License версии 3 или более поздней (GPL-3.0-or-later). Сторонние компоненты сохраняют свои лицензии. [Текст GPL](LICENSE) · [Лицензии компонентов и исходники выпуска](docs/licensing.md)
 
+Для собственного кода Xelopat действует [дополнительное разрешение по разделу 7 GPLv3](app/src/main/assets/licenses/Pochitay-NOTICE.txt) на связывание с перечисленными клиентскими библиотеками Google Play services исключительно для необязательной синхронизации через Google Диск.
+
 ### Сторонние компоненты
 
 - [foliate-js](https://github.com/johnfactotum/foliate-js/tree/78914aef4466eb960965702401634c2cb348e9b1) (MIT). В Tapex скрипты внутри страниц книг отключены, распознавание вложенного FB2 учитывает заглавные буквы. ZIP и zlib обслуживают vendored zip.js (BSD-3-Clause) и fflate (MIT).

@@ -3,3 +3,12 @@ Google LLC
 Android Software Development Kit License
 https://developer.android.com/studio/terms.html
 https://developers.google.com/android/guides/overview
+
+Resolved Google Play services modules
+com.google.android.gms:play-services-auth-api-phone:18.0.2
+com.google.android.gms:play-services-auth-base:18.0.10
+com.google.android.gms:play-services-auth:21.6.0
+com.google.android.gms:play-services-base:18.5.0
+com.google.android.gms:play-services-basement:18.9.0
+com.google.android.gms:play-services-fido:20.0.1
+com.google.android.gms:play-services-tasks:18.2.0

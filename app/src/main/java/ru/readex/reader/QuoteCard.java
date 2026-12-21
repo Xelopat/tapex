@@ -16,12 +16,15 @@ import java.io.IOException;
 import java.util.HashSet;
 import java.util.function.Consumer;
 
+@android.annotation.SuppressLint("ViewConstructor") // Created in code with its host, never inflated from XML.
 final class QuoteCard extends IllustratedCard {
     private static final int WIDTH=844,BRAND_SPACE=68;
     private final String text,source;
     private final Block standard;
     private final java.util.Map<CardCatalog.Entry,Block> layouts=new java.util.HashMap<>();
 
+    // The inlined value matches Layout.BREAK_STRATEGY_BALANCED on API 23–28.
+    @android.annotation.SuppressLint("InlinedApi")
     private static StaticLayout layout(String text,Typeface font,int size,int width,boolean compact){
         TextPaint paint=new TextPaint(Paint.ANTI_ALIAS_FLAG);
         paint.setTypeface(font);

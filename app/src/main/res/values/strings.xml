@@ -1039,7 +1039,7 @@
     <string name="help_auto">Open More and choose Auto-scroll. Choose it again to stop scrolling.</string>
     <string name="tapex_website">Tapex website</string>
     <string name="feedback_rate">How do you like Tapex?</string>
-    <string name="feedback_stars">%1$d out of 5</string>
+    <string name="feedback_stars">Rating %1$d of 5</string>
     <string name="feedback_skip">Skip</string>
     <string name="app_feedback">Contact the developer</string>
     <string name="feedback_crash">Tapex stopped unexpectedly</string>

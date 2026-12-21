@@ -10,6 +10,8 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 
 /** Same silhouette throughout process startup, session restoration and first book paint. */
+// This in-activity placeholder also covers slow chapter loads after launch. No separate splash Activity.
+@android.annotation.SuppressLint({"CustomSplashScreen","ViewConstructor"})
 final class LaunchScreen extends TextView {
     private final Surface host;
     private ReadingAppearance palette;

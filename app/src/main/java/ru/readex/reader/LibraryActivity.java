@@ -3788,6 +3788,7 @@ public class LibraryActivity extends Surface {
                 return item;
             }
         };
+        @android.annotation.SuppressLint("ViewConstructor") // Created in code with its host, never inflated from XML.
         class SeriesInput extends AutoCompleteTextView{
             private boolean edited;
             private final Runnable tapped=()->{

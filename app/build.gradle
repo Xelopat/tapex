@@ -87,3 +87,39 @@ dependencies {
     testImplementation 'org.json:json:20250517'
     testImplementation 'net.sf.kxml:kxml2:2.3.0'
 }
+
+// Resolve metadata only. Checking both graphs here does not build or sign a release.
+tasks.register('verifyRuntimeNotices') {
+    group = 'verification'
+    description = 'Compare the declared license inventories with Debug and Release dependencies.'
+    def graphs = ['debug','release'].collect { configurations.named(it + 'RuntimeClasspath') }
+    def notices = file('src/main/assets/licenses')
+    doLast {
+        def listed = { name ->
+            new File(notices, name).readLines('UTF-8').findAll { it ==~ /[\w.-]+:[\w.-]+:[^\s:]+/ }.toSet()
+        }
+        def apache = listed('Cloud-NOTICE.txt')
+        def google = listed('Google-Play.txt')
+        def resolved = [] as Set
+        graphs.each { config ->
+            def graph = config.get().incoming.resolutionResult
+            graph.allDependencies.each { dep ->
+                if (dep instanceof org.gradle.api.artifacts.result.UnresolvedDependencyResult) {
+                    throw new GradleException("Unresolved dependency: $dep.attempted", dep.failure)
+                }
+            }
+            graph.allComponents.each { component ->
+                if (component.id instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier) {
+                    resolved.add(component.id.displayName)
+                }
+            }
+        }
+        def gms = resolved.findAll { it.startsWith('com.google.android.gms:') }.toSet()
+        def stale = (apache + google) - resolved
+        def missing = ((resolved - gms) - apache) + (gms - google)
+        if (stale || missing || apache.intersect(google)) {
+            throw new GradleException("Review license notices. Missing or misclassified: $missing. Stale: $stale. Duplicated: ${apache.intersect(google)}")
+        }
+        logger.lifecycle("Checked ${resolved.size()} runtime modules against Tapex license notices.")
+    }
+}

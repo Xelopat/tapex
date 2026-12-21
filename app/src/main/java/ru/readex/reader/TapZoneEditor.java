@@ -13,6 +13,7 @@ import android.widget.TextView;
 
 import org.json.JSONObject;
 
+@android.annotation.SuppressLint("ViewConstructor") // Created in code with its host, never inflated from XML.
 final class TapZoneEditor extends LinearLayout {
     static final int MIN_WIDTH=15, MAX_TOTAL=80, MAX_WIDTH=MAX_TOTAL-MIN_WIDTH, MIN_HAND=10;
     private final SeekBar firstBar,secondBar;

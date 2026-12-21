@@ -23,6 +23,7 @@ import java.util.Map;
 
 // Only three cards are mounted, regardless of library size. The shared bitmap
 // and its count still describe individual finished books.
+@android.annotation.SuppressLint("ViewConstructor") // Created in code with its host, never inflated from XML.
 final class YearBooks extends FrameLayout {
     private final LibraryActivity host;
     private final List<List<Book>> pages=new ArrayList<>();

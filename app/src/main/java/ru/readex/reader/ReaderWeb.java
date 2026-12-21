@@ -45,6 +45,7 @@ final class ReaderWeb {
 
     // Each caller installs a client before loadUrl that serves bundled scripts
     // and local data under ReaderActivity.ROOT and rejects external navigation.
+    @android.annotation.SuppressLint("SetJavaScriptEnabled")
     static WebSettings configure(WebView view,boolean storage){
         WebSettings settings=view.getSettings();
         settings.setAllowFileAccess(false);

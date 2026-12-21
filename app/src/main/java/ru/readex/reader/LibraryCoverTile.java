@@ -24,6 +24,7 @@ import android.widget.TextView;
 import java.util.List;
 import java.util.function.Consumer;
 
+@android.annotation.SuppressLint("ViewConstructor") // Created in code with its host, never inflated from XML.
 final class LibraryCoverTile extends LinearLayout {
     private final Surface host;
     private final FrameLayout jacket;
@@ -48,6 +49,7 @@ final class LibraryCoverTile extends LinearLayout {
         return android.text.BidiFormatter.getInstance(false).unicodeWrap(value);
     }
 
+    @android.annotation.SuppressLint("ViewConstructor") // Created in code with its host, never inflated from XML.
     static final class QueueTitle extends LinearLayout {
         private final TextView title,number;
         QueueTitle(Surface host,TextView title){
@@ -449,6 +451,7 @@ final class LibraryCoverTile extends LinearLayout {
         }
     }
 
+    @android.annotation.SuppressLint("ViewConstructor") // Created in code with its host, never inflated from XML.
     static final class MiniCover extends ImageView {
         MiniCover(Surface host){
             super(host);
@@ -462,6 +465,7 @@ final class LibraryCoverTile extends LinearLayout {
         }
     }
 
+    @android.annotation.SuppressLint("ViewConstructor") // Created in code with its host, never inflated from XML.
     static final class CoverStack extends ViewGroup {
         private final boolean small,diagonal;
         private final ImageView front,back;

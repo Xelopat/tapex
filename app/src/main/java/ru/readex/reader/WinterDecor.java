@@ -29,6 +29,7 @@ import java.util.Random;
 
 // Only the narrow string of lights needs animated paths. Snow moves cached
 // sprites as a group, so Android need not rasterize a screen-sized vector.
+@android.annotation.SuppressLint("ViewConstructor") // Created in code with its host, never inflated from XML.
 final class WinterDecor extends FrameLayout {
     static final String SNOW="winter-snow",LIGHTS="winter-lights";
     private final View content;

@@ -13,6 +13,7 @@ import java.util.*;
 import java.util.function.Consumer;
 
 /** The search field stays outside the scrolling, recycling list. */
+@android.annotation.SuppressLint("ViewConstructor") // Created in code with its host, never inflated from XML.
 final class CatalogResults extends LinearLayout {
     static final class Item {
         final String name,detail;

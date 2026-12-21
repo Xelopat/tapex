@@ -11,7 +11,7 @@ const slides=[
  ['library','Книги и серии','на одной полке','Books and series','on one shelf'],
  ['page','Читайте в дороге','без интернета','Read on the go','even offline'],
  ['sync','Синхронизация','через Google Диск','Sync your reading','with Google Drive'],
- ['dictionary','Перевод слова','и пример из книги','Word translations','with examples'],
+ ['dictionary','Перевод слова','и пример из книги','Build your dictionary','as you read'],
  ['type','Выбирайте шрифт','и размер текста','Choose your font','and text size'],
  ['guide-read','Слушайте книгу','с текущей страницы','Listen from where','you left off'],
  ['guide-quote','Оставляйте заметки','прямо в книге','Add notes','as you read'],
@@ -52,7 +52,9 @@ async function render(){
   const grid=canvas(4*270+5*15,2*480+3*15,'#eeede9')
   for(const [i,[asset,title,caption,eng,sub]] of slides.entries()){
    const p=canvas(1080,1920,ink)
-   const image=await loadImage(['sync','dictionary'].includes(asset)
+   const image=await loadImage(locale==='en'
+    ?path.join(__dirname,'screens','en',asset+'.png')
+    :['sync','dictionary'].includes(asset)
     ?path.join(__dirname,'screens',asset+'.png'):path.join(src,asset+'.webp'))
    if(image.width!==720||image.height!==1560)throw Error(asset)
    const width=720,height=1560,top=306,x=(1080-width)/2
