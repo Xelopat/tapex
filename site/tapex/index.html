@@ -54,6 +54,9 @@
     .editions img:first-child { left:5%; transform:rotate(-11deg) translateY(3%) }
     .editions img:nth-child(2) { right:5%; transform:rotate(11deg) translateY(3%) }
     .editions img:last-child { transform:translateY(-3%) }
+    .hero .source { margin:0 0 24px; font-size:clamp(16px,1.52vw,20px); color:var(--ink) }
+    .hero .source span { display:block; text-wrap:balance }
+    .hero .source a { color:var(--rust); text-decoration:underline; text-decoration-thickness:1px }
     .hero .platform { font:italic clamp(18px,2vw,24px)/1.2 var(--serif); color:var(--rust); margin:0 0 12px }
     .hero p { color:var(--muted); font-size:clamp(20px,2.1vw,27px); line-height:1.4; margin:16px 0 28px }
     .launch { flex-wrap:wrap; gap:12px 22px; color:var(--rust); font-size:clamp(15px,1.55vw,19px) }
@@ -221,7 +224,8 @@
       <div>
         <p class="platform" data-en="An ebook reader for Android">Читалка для Android</p>
         <h1 id="page-heading">Tapex Reader</h1>
-        <p data-en="Open your books, documents and comics. Read offline or listen aloud. Free, with no account required.">Открой свои книги, документы и комиксы. Читай без интернета или слушай вслух. Бесплатно, без регистрации.</p>
+        <p data-en="Open books, documents and comics. Read offline or listen aloud. No account required.">Открывай книги, документы и комиксы. Читай без интернета или слушай вслух. Регистрация не нужна.</p>
+        <p class="source"><span data-en="Tapex Reader will always be free.">Tapex Reader всегда будет бесплатной читалкой.</span><a href="https://github.com/Xelopat/tapex" rel="noopener noreferrer" data-en="Open source on GitHub">Открытый исходный код на GitHub</a></p>
         <div class="launch">
           <a class="primary support-link" href="#support"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 21 3.8 13A5.7 5.7 0 0 1 12 5a5.7 5.7 0 0 1 8.2 8Z"/></svg><span data-en="Support Tapex">Поддержать Tapex</span></a>
         </div>
@@ -256,7 +260,7 @@
     </section>
     <section id="support" aria-labelledby="support-title">
       <h2 id="support-title" data-en="Support Tapex">Поддержать Tapex</h2>
-      <p data-en="Tapex is free. If you enjoy reading with it, you can support its development with a contribution of any size.">Tapex остаётся бесплатным. Если тебе нравится читалка, можешь поддержать её разработку любой суммой.</p>
+      <p data-en="Tapex Reader will always be free. If you enjoy reading with it, you can support its development with a contribution of any size.">Tapex Reader всегда будет бесплатной читалкой. Если тебе нравится читать в Tapex, можешь поддержать разработку любой суммой.</p>
       <div class="ways">
         <a id="cloudtips" hidden href="https://pay.cloudtips.ru/p/83e11370" target="_blank" rel="noopener noreferrer"><img src="./support-cloudtips.png" width="28" height="28" alt="">CloudTips<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 18 6M6 6h12v12"/></svg></a>
         <a href="https://app.lava.top/xelopat?tabId=donate" target="_blank" rel="noopener noreferrer"><img src="./support-lava.png" width="28" height="28" alt="">Lava.top<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 18 6M6 6h12v12"/></svg></a>
