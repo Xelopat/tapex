@@ -82,10 +82,10 @@ button, a { border:0; background:var(--chip); color:var(--ink); font-family:inhe
 button:disabled { opacity:.4 }
 main { overflow:hidden; min-height:0; position:relative; }
 #loading { padding:24px; line-height:1.5; }
-foliate-view { display:block; width:100%; max-width:780px; height:100%; margin-inline:auto; }
+foliate-view { display:block; width:100%; max-width:var(--text-column,780px); height:100%; margin-inline:auto; }
 foliate-view[data-fixed] { padding-inline:20px; }
 .scroll { position:relative; height:100%; overflow:auto; overscroll-behavior:contain; overflow-anchor:none; }
-.chapter { position:relative; max-width:780px; margin:auto; }
+.chapter { position:relative; max-width:var(--text-column,780px); margin:auto; }
 .chapter iframe { display:block; border:0; width:100%; }
 .image-reader { position:relative; height:100%; overflow:auto; text-align:center; }
 #stage > :is(.scroll,.image-reader,.image-page,foliate-view) { position:absolute; inset:0; }

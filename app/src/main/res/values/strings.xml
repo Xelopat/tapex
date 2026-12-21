@@ -1038,6 +1038,9 @@
     <string name="all_folder_count">Excluded folders (%1$d)</string>
     <string name="help_auto">Open More and choose Auto-scroll. Choose it again to stop scrolling.</string>
     <string name="app_feedback">Feedback</string>
+    <string name="tapex_news">News from the developer</string>
+    <string name="tapex_news_unread">unread news</string>
+    <string name="tapex_news_hint">Messages appear here. Tapex checks when you open the library, at most once a day.</string>
     <string name="feedback_crash">Tapex stopped unexpectedly</string>
     <string name="feedback_crash_hint">You can send this report to the developer. Here is what it contains.</string>
     <string name="feedback_crash_message">What happened? Optional</string>
@@ -1075,4 +1078,5 @@
     <string name="text_search_resume">Continue</string>
     <string name="text_search_progress">Checked %1$d of %2$d. Found %3$d</string>
     <string name="text_search_skipped">Skipped or partially checked: %1$d</string>
+    <string name="net_use_for_covers">Send book titles here when looking for covers (HTTPS)</string>
 </resources>

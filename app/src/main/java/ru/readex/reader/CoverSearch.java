@@ -15,7 +15,7 @@ final class CoverSearch {
         android.content.SharedPreferences saved=context.getSharedPreferences("network-libraries",0);
         Set<String> disabled=saved.getStringSet("disabled",Collections.emptySet());
         List<CatalogSearch.Source> sources=NetworkLibrary.customSources(saved);
-        sources.removeIf(s->!s.directSearch());
+        sources.removeIf(s->!s.covers||s.calibre||!s.url.startsWith("https://"));
         sources.add(new CatalogSearch.Source("Project Gutenberg",Opds.GUTENBERG,false));
         sources.removeIf(s->disabled.contains(s.url)||disabled.contains(s.url+"/"));
         return sources;
@@ -125,7 +125,11 @@ final class CoverSearch {
         if(source.url.equals(Opds.GUTENBERG)){
             page=client.page(Opds.resolve(root,"/ebooks/search.opds/?query={searchTerms}"),query(title));
             addGutenbergCovers(page);
-        }else page=client.page(source.directTemplate(),query(title));
+        }else{
+            URL search=client.page(root,null).search;
+            if(search==null)return;
+            page=client.page(search,query(title));
+        }
         Map<Opds.Entry,Integer> scores=new HashMap<>();
         for(Opds.Entry row:page.covers){
             if(!root.getAuthority().equalsIgnoreCase(row.cover.getAuthority())||!"https".equals(row.cover.getProtocol()))continue;

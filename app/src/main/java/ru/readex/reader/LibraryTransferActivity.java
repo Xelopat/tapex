@@ -88,7 +88,7 @@ public final class LibraryTransferActivity extends Surface {
         pane.setPadding(dp(18),dp(10),dp(18),dp(24));
         scroll.addView(pane);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        mount(root);
+        mount(settingsFrame(root,()->false));
         if(android.os.Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
             android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::navigateBack);
         if(state!=null&&state.containsKey("export-mask")){

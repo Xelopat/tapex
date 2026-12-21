@@ -792,8 +792,10 @@ public class LibraryActivity extends Surface {
     }
     private void syncUpdateBadge(){
         boolean available=hasAppUpdate();
-        updateBadge.setVisibility(available?View.VISIBLE:View.GONE);
+        boolean news=ReaderNews.unread(this);
+        updateBadge.setVisibility(available||news?View.VISIBLE:View.GONE);
         String label=getString(available?R.string.library_settings_update_available:R.string.library_settings);
+        if(news)label+=", "+getString(R.string.tapex_news_unread);
         librarySettings.setContentDescription(label);
         librarySettings.setTooltipText(label);
     }
@@ -2564,8 +2566,10 @@ public class LibraryActivity extends Surface {
 
     private int coverColumns(int width){
         float scale=Math.max(1f,getResources().getConfiguration().fontScale);
-        int target=dp(Math.round(110*Math.min(scale,1.5f)));
-        return Math.max(1,Math.min(6,(width-dp(20))/target));
+        boolean tablet=getResources().getConfiguration().smallestScreenWidthDp>=600&&width>=dp(600);
+        int target=dp(Math.round((tablet?130:110)*Math.min(scale,1.5f)));
+        int count=tablet?Math.round((width-dp(22))/(float)target):(width-dp(20))/target;
+        return Math.max(1,Math.min(tablet?10:6,count));
     }
 
     private void adaptCoverColumns(){
@@ -2786,6 +2790,10 @@ public class LibraryActivity extends Surface {
                 YearReview.show(LibraryActivity.this,readingStatus,sourceBooks,shareWorker);
             });
             Button app=link(R.string.library_app_settings,R.drawable.library_info,this::showApp);
+            if(ReaderNews.unread(LibraryActivity.this)){
+                app.setText(getString(R.string.library_app_settings)+" ("+getString(R.string.tapex_news_unread)+")");
+                bindAppearance(app,a->app.setTextColor(a.accent));
+            }
             if(hasAppUpdate()){
                 app.setContentDescription(getString(R.string.library_app_settings_update_available));
                 bindAppearance(app,a->app.setTextColor(a.accent));
@@ -2947,11 +2955,31 @@ public class LibraryActivity extends Surface {
             iconChoices.setPadding(0,0,0,dp(8));
             form.addView(iconChoices,new LinearLayout.LayoutParams(-1,-2));
             settingsLink(form,R.string.app_feedback,()->Feedback.show(LibraryActivity.this,null));
+            libraryToggle(form,getString(R.string.tapex_news),ReaderNews.enabled(LibraryActivity.this),enabled->{
+                ReaderNews.enable(LibraryActivity.this,enabled);
+                refreshNews();
+                if(enabled)ReaderNews.check(LibraryActivity.this,this::refreshNews);
+            });
+            bulletin=detail();
+            refreshNews();
             settingsLink(form,R.string.privacy_policy,()->ThirdPartyLicenses.show(LibraryActivity.this,
                     new ThirdPartyLicenses.Entry(getString(R.string.privacy_policy),"privacy-"+getString(R.string.ui_language_tag)+".txt")));
             settingsLink(form,R.string.open_source_licenses,this::showLicenses);
             renderIcons();
             renderApp();
+        }
+
+        private TextView bulletin;
+        private void refreshNews(){
+            if(isDestroyed()||isFinishing())return;
+            LibraryActivity host=LibraryActivity.this;
+            String message=ReaderNews.current(host);
+            bulletin.setText(message.isEmpty()?getString(R.string.tapex_news_hint):message);
+            bulletin.setVisibility(ReaderNews.enabled(host)?View.VISIBLE:View.GONE);
+            bulletin.post(()->{
+                if(bulletin.isShown()&&message.equals(ReaderNews.current(host)))ReaderNews.markSeen(host);
+                syncUpdateBadge();
+            });
         }
 
         private void toggleIcons(){
@@ -4214,6 +4242,7 @@ public class LibraryActivity extends Surface {
         CloudSync.prefs(this).registerOnSharedPreferenceChangeListener(cloudChanged);
         if(CloudSync.prefs(this).contains(CloudSync.TYPE)||!cloudBooks.isEmpty()||!cloudCopies.isEmpty())refreshCloud();
         CloudSync.onLibrary(this,()->resumed&&!readerInFlight);
+        ReaderNews.check(this,()->{if(!isFinishing()&&!isDestroyed())syncUpdateBadge();});
         winter.refresh();
         winter.resume(hasWindowFocus());
         refreshTransferredState();

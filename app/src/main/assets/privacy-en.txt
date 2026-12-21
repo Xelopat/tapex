@@ -21,6 +21,10 @@ Optional services
 • Read aloud sends text to your selected Android speech engine. Processing depends on that engine and its network settings.
 • Dictionaries and backgrounds are downloaded from tapex-reader.ru. Backgrounds may also come from i.postimg.cc. Fonts are downloaded from raw.githubusercontent.com. Website builds may check for updates on the Tapex server. Servers receive network information such as IP addresses, request times and requested URLs. Network data is processed to serve files and may appear in server logs for diagnostics and abuse prevention.
 
+Tapex news
+
+News is off by default. If enabled under About the app, Tapex checks the latest message on xelopat.ru when you visit the library, at most once a day. The server receives a network request including your IP address. No device ID, book information or read receipts are sent. The preference and message are stored locally. Turning news off clears its local copy.
+
 Feedback and crash reports
 
 Reporting is optional. After an unhandled app error, one brief report may be kept on your device for review at the next launch. You can inspect, send or discard it. It lists the app version, Android API level, error type and up to six app method names and line numbers. It excludes exception messages, book text, file paths and account details.

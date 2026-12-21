@@ -27,12 +27,14 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.widget.AbsListView;
 import android.widget.CheckedTextView;
+import android.widget.FrameLayout;
 import android.widget.Switch;
 import android.widget.TextView;
 
 import org.json.JSONException;
 import org.json.JSONObject;
 import java.util.function.Consumer;
+import java.util.function.BooleanSupplier;
 
 class Surface extends Activity {
     static final int PAPER = Color.rgb(245,248,249), INK = Color.rgb(25,36,44),
@@ -438,6 +440,20 @@ class Surface extends Activity {
     }
 
     int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+    // Keep the background and system insets full size while grouping related controls.
+    FrameLayout settingsFrame(View column,BooleanSupplier fullWidth) {
+        FrameLayout frame=new FrameLayout(this){
+            @Override protected void onMeasure(int widthSpec,int heightSpec){
+                int available=MeasureSpec.getSize(widthSpec)-getPaddingLeft()-getPaddingRight();
+                boolean wide=getResources().getConfiguration().smallestScreenWidthDp>=600&&available>dp(640);
+                column.getLayoutParams().width=wide&&!fullWidth.getAsBoolean()?dp(640):LayoutParams.MATCH_PARENT;
+                super.onMeasure(widthSpec,heightSpec);
+            }
+        };
+        frame.addView(column,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER_HORIZONTAL));
+        return frame;
+    }
+
     void mount(View root) { mount(root,true); }
     void mount(View root,boolean keyboardInsets) {
         if (Build.VERSION.SDK_INT >= 30) {

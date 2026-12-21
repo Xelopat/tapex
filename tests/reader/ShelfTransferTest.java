@@ -77,7 +77,7 @@ public final class ShelfTransferTest extends Instrumentation {
             downloadAliases();
             catalogHashes(getTargetContext());
             test(getTargetContext());
-            result.putString("stream","PASS shelf order, cloud WebView, previous provider migration, copy counts, edition matching, duplicate merge, file edits, ZIP, renamed files, shortcut resolution, reading styles, reading filters, smart collections, note tags, launch themes, widget privacy, speech pauses, voice filtering, vocabulary, selection defaults, card signature, OPDS, Calibre, Fantasy Worlds, CoolLib, wrapped CBZ and catalog digests");
+            result.putString("stream","PASS shelf order, cloud WebView, previous provider migration, copy counts, edition matching, duplicate merge, file edits, ZIP, renamed files, shortcut resolution, reading styles, reading filters, smart collections, note tags, launch themes, widget privacy, speech pauses, voice filtering, vocabulary, selection defaults, card signature, OPDS, Calibre, optional cover search, wrapped CBZ and catalog digests");
             finish(-1,result);
         }catch(Throwable failure){
             result.putString("stream",android.util.Log.getStackTraceString(failure));
@@ -667,23 +667,17 @@ public final class ShelfTransferTest extends Instrumentation {
     }
 
     private static void searchAndComics(Context context) throws Exception {
-        CatalogSearch.Source fantasy=new CatalogSearch.Source("Fantasy Worlds",CatalogSearch.Source.FANTASY+"/",false);
-        CatalogSearch.Source cool=new CatalogSearch.Source("CoolLib",CatalogSearch.Source.COOLLIB,false);
-        check(!fantasy.builtin()&&!cool.builtin(),"optional catalogs must be user-added");
+        URL root=new URL("https://library.example.org/opds");
+        CatalogSearch.Source custom=new CatalogSearch.Source("Shelf",root.toString(),false);
+        check(!custom.builtin()&&!custom.covers,"manual OPDS has no access to cover queries by default");
         Opds.Page matches=Opds.parse(new URL(Opds.GUTENBERG),("<feed xmlns=\"http://www.w3.org/2005/Atom\"><entry><title>Pride and Prejudice</title>"
                 +"<content type=\"text\">Jane Austen</content><link type=\"application/atom+xml;profile=opds-catalog\" rel=\"subsection\" href=\"/ebooks/1342.opds\"/></entry></feed>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
         CoverSearch.addGutenbergCovers(matches);
         check(matches.covers.size()==1&&matches.covers.get(0).cover.toString().equals("https://www.gutenberg.org/cache/epub/1342/pg1342.cover.medium.jpg"),"Gutenberg cover");
-        check(Opds.query(cool.directTemplate(),"A & Б").toString().equals(
-                "https://coollib.net/opds/search?searchType=books&searchTerm=A%20%26%20%D0%91"),"skip search folders");
-        check(Opds.query(fantasy.directTemplate(),"A & Б").toString().equals(
-                "https://fantasy-worlds.org/opdssearch?q=A%20%26%20%D0%91"),"fantasy template");
-        URL root=new URL(cool.url);
-        String feed="<feed><entry><title>Глушановский Алексей</title><link type='application/atom+xml' href='/opds/author/28081'/></entry></feed>";
-        URL author=CatalogBooks.coolAuthor(Opds.parse(root,feed.getBytes(UTF_8)),"Глушановский");
-        check(author!=null&&author.getPath().equals("/opds/author/28081"),"CoolLib author lookup");
-        check(CatalogBooks.coolAuthor(Opds.parse(root,feed.replace("href='/","href='https://example.org/").getBytes(UTF_8)),
-                "Глушановский")==null,"reject off-site author");
+        String feed="<feed><link rel='search' type='application/atom+xml' href='/books?q={searchTerms}'/></feed>";
+        URL template=Opds.parse(root,feed.getBytes(UTF_8)).search;
+        check(Opds.query(template,"A & Б").toString().equals(
+                "https://library.example.org/books?q=A%20%26%20%D0%91"),"search uses feed template");
         String chapters="<feed><link rel='next' href='?pageNumber=1'/><entry><title>Глава 2</title>"+
                 "<link type='application/atom+xml' rel='related' href='/opds/author/2'/>"+
                 "<link type='application/cbz' rel='http://opds-spec.org/acquisition/open-access' href='/b/9/download'/>"+

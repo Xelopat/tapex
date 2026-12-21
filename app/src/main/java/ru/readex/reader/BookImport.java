@@ -54,7 +54,7 @@ final class BookImport {
             if(copy.length==0||(length>=0&&length!=copy.length))
                 throw new CatalogClient.Problem(R.string.net_bad_book);
             if(format.equals("cbz")||format.equals("zip")){
-                // CoolLib can wrap one .cbz in an outer ZIP. Hash and store the actual
+                // Some catalogs wrap one .cbz in an outer ZIP. Hash and store the actual
                 // comic so that re-downloading a differently packed copy finds it again.
                 try(ZipFile outer=new ZipFile(temp)){
                     ZipEntry comic=singleComic(outer);

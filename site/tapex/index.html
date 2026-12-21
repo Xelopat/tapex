@@ -42,6 +42,18 @@
     .launch { flex-wrap:wrap; gap:12px 22px; color:var(--rust); font-size:clamp(15px,1.55vw,19px) }
     .primary { background:var(--ink); color:var(--paper); padding:14px 32px; font-weight:600; border-radius:14px }
     .primary:hover { color:white; background:var(--muted) }
+    .support-link { display:inline-flex; align-items:center; gap:8px; text-decoration:none; min-height:44px }
+    .support-link:hover { text-decoration:underline }
+    #benefits { margin:clamp(36px,6vw,72px) 0 }
+    #benefits dl { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:26px 6%; margin:28px 0 0 }
+    #benefits dl div { border-top:1px solid var(--line) }
+    #benefits dt { font:normal clamp(23px,2.4vw,30px)/1.2 var(--serif); margin:18px 0 8px }
+    #support { margin-bottom:40px; padding:clamp(22px,4vw,44px); border-radius:20px; background:#f4ead4 }
+    #support p { max-width:63ch; color:var(--muted) }
+    #support .launch { margin-top:22px; font-size:17px }
+    #support .primary { text-decoration:none }
+    #support [role=status]:empty { margin:0 }
+    @media (max-width:680px) { #benefits dl { grid-template-columns:1fr; gap:18px } }
     #screens { margin:30px 0 0 }
     .shots { display:grid; grid-template-columns:repeat(4,1fr); gap:clamp(16px,3vw,38px); margin:28px 0 14px }
     figure { text-align:center; margin:0 }
@@ -153,7 +165,7 @@
         <p>Открой свои книги, документы и комиксы. Читай без интернета или слушай вслух. Бесплатно, без регистрации.</p>
         <div class="launch">
           <a class="primary" href="#screens">Посмотреть читалку</a>
-          <span>Готовим первый выпуск</span>
+          <a class="support-link" href="#support"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 21 3.8 13A5.7 5.7 0 0 1 12 5a5.7 5.7 0 0 1 8.2 8Z"/></svg>Поддержать Tapex</a>
         </div>
       </div>
       <div class="editions" aria-label="Исторические обложки" role="group">
@@ -170,6 +182,19 @@
         <figure><a href="./type.webp"><img src="./type.webp" width="720" height="1560" alt="Выбор шрифта, интервалов и полей с примером текста">Оформление</a></figure>
         <figure><a href="./quote.webp"><img src="./quote.webp" width="720" height="1560" alt="Цитата из Достоевского на фоне ночного города">Цитаты</a></figure>
       </div>
+    </section>
+    <section id="benefits" aria-labelledby="benefits-title">
+      <h2 id="benefits-title">Что умеет Tapex</h2>
+      <dl>
+        <div><dt>Найти книгу по одной фразе</dt>
+          <dd>Помнишь строчку, но забыл название? Введи несколько слов и выбери «В тексте книг». Нажми на найденный отрывок, чтобы сразу открыть нужное место.</dd></div>
+        <div><dt>Вернуть потерянную строку</dt>
+          <dd>Листай касанием по краю или прокручивай страницу как в браузере. Если случайно пролистал полглавы, одна стрелка вернёт тебя туда, где ты читал.</dd></div>
+        <div><dt>Запомнить слово в контексте</dt>
+          <dd>Выдели слово, посмотри перевод и сохрани его вместе с предложением из книги. Скачай словари заранее, чтобы пользоваться ими без интернета.</dd></div>
+        <div><dt>Продолжить на планшете</dt>
+          <dd>Включи синхронизацию через Google Диск, чтобы место чтения, цитаты и заметки были под рукой на обоих устройствах. Какие книги передавать, решаешь ты.</dd></div>
+      </dl>
     </section>
     <section id="guide" aria-labelledby="guide-title">
       <h2 id="guide-title">Как пользоваться Tapex</h2>
@@ -207,6 +232,15 @@
         <p>На обоих телефонах открой настройки библиотеки, затем «Перенос и облако» и «Синхронизация». Подключи один и тот же аккаунт Google. Позиции чтения, заметки и выбранные данные хранятся в служебной папке Tapex на Google Диске. Передачу самих файлов книг включи отдельно.</p>
         <p>Для разового переноса без аккаунта создай ZIP в разделе «Перенос и облако». Отметь нужные данные и книги, передай архив на второй телефон и импортируй его в том же разделе.</p>
       </details>
+    </section>
+    <section id="support" aria-labelledby="support-title">
+      <h2 id="support-title">Поддержать Tapex</h2>
+      <p>Я сделал Tapex для тех, кто любит читать, как и я. Если тебе здесь удобно, расскажи о читалке друзьям. А если что-то мешает читать, напиши мне.</p>
+      <div class="launch">
+        <button class="primary" type="button" id="share-tapex">Поделиться читалкой</button>
+        <button type="button" id="support-feedback" aria-controls="feedback" aria-haspopup="dialog">Написать разработчику</button>
+      </div>
+      <p role="status" id="share-result"></p>
     </section>
   </main>
   <footer>
@@ -348,6 +382,33 @@
     },{passive:false});
 
     const feedback = document.getElementById('feedback');
+    const shareButton = document.getElementById('share-tapex');
+    // Add only the owner's verified, public payment pages here.
+    const supportLinks = { 'Сбор':'', 'Lava.top':'', 'Криптовалюта':'' };
+    for (const [label, url] of Object.entries(supportLinks)) {
+      if (!url.startsWith('https://')) continue;
+      const link = document.createElement('a');
+      link.href = url;
+      link.textContent = label;
+      link.rel = 'noopener noreferrer';
+      link.target = '_blank';
+      link.className = 'primary';
+      shareButton.before(link);
+      shareButton.classList.remove('primary');
+    }
+    const shareResult = document.getElementById('share-result');
+    const siteUrl = document.querySelector('link[rel=canonical]').href;
+    shareButton.onclick = async () => {
+      shareResult.textContent = '';
+      try {
+        if (navigator.share) return await navigator.share({title:'Tapex Reader',url:siteUrl});
+        await navigator.clipboard.writeText(siteUrl);
+        shareResult.textContent = 'Ссылка скопирована';
+      } catch (error) {
+        if (error.name !== 'AbortError') shareResult.textContent = siteUrl;
+      }
+    };
+    document.getElementById('support-feedback').onclick = () => document.getElementById('review-open').click();
     const review = document.getElementById('review');
     const statusLine = document.getElementById('review-status');
     const send = review.querySelector('button');

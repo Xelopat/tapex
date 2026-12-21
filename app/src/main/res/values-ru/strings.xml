@@ -1044,6 +1044,9 @@
     <string name="all_folder_count">Исключённые папки (%1$d)</string>
     <string name="help_auto">Открой «Ещё» и выбери «Автопрокрутка». Нажми ещё раз, чтобы остановить прокрутку.</string>
     <string name="app_feedback">Обратная связь</string>
+    <string name="tapex_news">Новости от разработчика</string>
+    <string name="tapex_news_unread">есть новости</string>
+    <string name="tapex_news_hint">Здесь появится сообщение разработчика. Проверяем при открытии библиотеки, не чаще раза в сутки.</string>
     <string name="feedback_crash">Произошёл сбой</string>
     <string name="feedback_crash_hint">Можно отправить отчёт разработчику. Вот что в него войдёт.</string>
     <string name="feedback_crash_message">Что произошло? Необязательно</string>
@@ -1081,4 +1084,5 @@
     <string name="text_search_resume">Продолжить</string>
     <string name="text_search_progress">Проверено %1$d из %2$d. Найдено %3$d</string>
     <string name="text_search_skipped">Пропущено или не полностью проверено: %1$d</string>
+    <string name="net_use_for_covers">Отправлять названия книг в этот каталог при поиске обложек (HTTPS)</string>
 </resources>

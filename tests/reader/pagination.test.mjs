@@ -2,8 +2,17 @@ import {FlowMeasure} from '../../app/src/main/assets/flow-pages.js'
 import {chapterTimeline} from '../../app/src/main/assets/reader-navigation.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {PageNumbers,readPageLayout,savePageLayout,layoutTimeout} from '../../app/src/main/assets/pagination.js'
+import {PageNumbers,readPageLayout,savePageLayout,layoutTimeout,textColumnLimit} from '../../app/src/main/assets/pagination.js'
 import {getEventListeners} from 'node:events'
+
+test('tablet column follows font size without changing phones or fixed layouts',()=>{
+    assert.equal(textColumnLimit(411,18),780)
+    assert.equal(textColumnLimit(599,14),780)
+    assert.equal(textColumnLimit(600,14),560)
+    assert.equal(textColumnLimit(800,18),648)
+    assert.equal(textColumnLimit(800,40),780)
+    assert.equal(textColumnLimit(800,18,true),780)
+})
 
 test('a backgrounded reader can finish layout after the normal deadline',async()=>{
     const page=new EventTarget()

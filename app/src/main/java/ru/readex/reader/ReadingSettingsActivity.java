@@ -249,8 +249,8 @@ public final class ReadingSettingsActivity extends Surface {
         addTextTab();
         addControlsTab();
         addSettingsHome();
-        screen=new FrameLayout(this);
-        screen.addView(root,new FrameLayout.LayoutParams(-1,-1));
+        // The tap zone handles must line up with the actual edges of the screen.
+        screen=settingsFrame(root,()->page==Page.TAPS);
         mount(screen);
         if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
             android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::navigateBack);

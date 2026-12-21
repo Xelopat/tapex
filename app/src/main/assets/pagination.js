@@ -115,6 +115,12 @@ export function savePageLayout(key,numbers,heights,chapterPages){
 
 const maxTextWidth = 780
 
+// Use the same line length for the visible page, page turns and background pagination.
+export function textColumnLimit(shortSide,font,fixed=false){
+    if(fixed||shortSide<600)return maxTextWidth
+    return Math.min(maxTextWidth,Math.max(560,Math.round(font*36)))
+}
+
 export function configurePaginator(renderer, style, width, insets) {
     renderer.setAttribute('margin', Math.max(0,insets.block-4)+'px')
     renderer.style.setProperty('--readex-page-bottom-margin',Math.max(0,insets.block-9)+'px')

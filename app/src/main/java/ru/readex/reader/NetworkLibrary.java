@@ -69,8 +69,7 @@ final class NetworkLibrary implements View.OnAttachStateChangeListener {
         sources.add(tolstoy);
         sources.add(new Source("Project Gutenberg",Opds.GUTENBERG,false));
         Set<String> disabled=saved.getStringSet("disabled",Collections.emptySet());
-        for(Source source:sources)source.enabled=!disabled.contains(source.url)&&
-                !(source.directSearch()&&disabled.contains(source.url+"/"));
+        for(Source source:sources)source.enabled=!disabled.contains(source.url);
         form.addOnAttachStateChangeListener(this);
     }
 
@@ -84,6 +83,7 @@ final class NetworkLibrary implements View.OnAttachStateChangeListener {
             for(int i=0;i<list.length();i++){
                 JSONObject item=list.getJSONObject(i);
                 Source source=new Source(item.getString("name"),item.getString("url"),item.optBoolean("calibre"));
+                source.covers=item.optBoolean("covers",false);
                 if(!source.builtin())sources.add(source);
             }
         }catch(JSONException ignored){}
@@ -98,7 +98,7 @@ final class NetworkLibrary implements View.OnAttachStateChangeListener {
         try{
             for(Source item:sources){
                 if(!item.enabled)disabled.add(item.url);
-                if(!item.builtin())list.put(new JSONObject().put("name",item.name).put("url",item.url).put("calibre",item.calibre));
+                if(!item.builtin())list.put(new JSONObject().put("name",item.name).put("url",item.url).put("calibre",item.calibre).put("covers",item.covers));
             }
         }catch(JSONException impossible){throw new AssertionError(impossible);}
         saved.edit().putString("sources",list.toString()).putStringSet("disabled",disabled).apply();
@@ -243,6 +243,14 @@ final class NetworkLibrary implements View.OnAttachStateChangeListener {
             public void afterTextChanged(android.text.Editable value){}
         });
         EditText name=field(s(R.string.net_name),previous==null?"":previous.name,InputType.TYPE_CLASS_TEXT);
+        CheckBox covers=new CheckBox(host);
+        if(!calibre){
+            covers.setText(R.string.net_use_for_covers);
+            covers.setTextColor(a.ink);
+            covers.setTypeface(a.typeface);
+            covers.setChecked(previous!=null&&previous.covers);
+            form.addView(covers);
+        }
         Runnable submit=()->{
             URL endpoint;
             String raw=url.getText().toString().trim();
@@ -253,7 +261,7 @@ final class NetworkLibrary implements View.OnAttachStateChangeListener {
                 error.setVisibility(View.VISIBLE);
                 return;
             }
-            String address=Source.canonical(endpoint.toString());
+            String address=endpoint.toString();
             String label=name.getText().toString().trim();
             if(label.isEmpty())label=calibre?"Calibre":endpoint.getHost();
             if(address.equals(Opds.MOSHKOV)||address.equals(Opds.GUTENBERG)||
@@ -261,6 +269,7 @@ final class NetworkLibrary implements View.OnAttachStateChangeListener {
                 error.setText(R.string.net_existing);error.setVisibility(View.VISIBLE);return;
             }
             Source item=new Source(label,address,calibre);
+            item.covers=!calibre&&covers.isChecked()&&"https".equals(endpoint.getProtocol());
             if(previous!=null)item.enabled=previous.enabled;
             if(previous==null)sources.add(0,item);else sources.set(sources.indexOf(previous),item);
             save();editing=false;connect(item);
@@ -439,7 +448,7 @@ final class NetworkLibrary implements View.OnAttachStateChangeListener {
         addEntries(rows,source,page,false);
         if(page.next!=null)rows.add(new Item(s(R.string.net_next),"",false,true,()->load(place.name,page.next,false,place.query)));
         boolean wikiStart=source.url.equals(CatalogBooks.WIKI)&&history.size()==1;
-        results.show(place.position,place.query,page.search==null&&!source.index()&&!source.directSearch()?null:q->{
+        results.show(place.position,place.query,page.search==null&&!source.index()?null:q->{
             String heading="«"+q+"»";
             run(heading,s(R.string.net_loading),c->source.find(c,q,page.search),
                     found->push(heading,found,q));

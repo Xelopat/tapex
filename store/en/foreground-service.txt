@@ -1,0 +1,4 @@
+FOREGROUND_SERVICE_MEDIA_PLAYBACK
+Use case: Media playback
+
+The reader opens a book and chooses Read aloud. Tapex starts a media playback service to read the book from the current position using Android text-to-speech. Playback can continue while another app is open or the screen is locked. The reader can pause or stop playback using the media controls. Deferring or interrupting the service would break the spoken passage as soon as the reader leaves the app.

@@ -170,7 +170,7 @@ function sheetFrame(sheet,first){
         frame.className='flow-sheet'
         frame.setAttribute('sandbox','allow-same-origin')
         frame.setAttribute('scrolling','no')
-        frame.style='display:block;width:100%;height:100%;border:0;max-width:780px;margin:auto'
+        frame.style='display:block;width:100%;height:100%;border:0;max-width:var(--text-column,780px);margin:auto'
         sheet.replaceChildren(frame)
     }
     const copy=frame.contentDocument

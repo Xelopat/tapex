@@ -1,0 +1,3 @@
+No Tapex account, subscription or access code is required. Use any DRM-free FB2 or EPUB file. In the library, use the folder button to open a single document through the Android picker. Device-wide discovery is optional. To test it, enable Find books on device, grant access in Android settings, add a second book to Downloads and return to the library.
+
+To test audio playback, open a text book and select Read aloud in the reading menu. Use a device with an Android speech engine and an installed voice for the language of the book. Google Drive sync is optional and uses the reviewer's own Google account.

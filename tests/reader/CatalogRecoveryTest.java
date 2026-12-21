@@ -70,7 +70,7 @@ public final class CatalogRecoveryTest {
         String feed="<feed xmlns='http://www.w3.org/2005/Atom'><entry><title>Дюна</title><author><name>Фрэнк Герберт</name></author>"+
             "<link href='/img/cover.jpg' rel='http://opds-spec.org/image' type='image/jpeg'/>"+
             "<link href='/book.fb2' rel='http://opds-spec.org/acquisition' type='application/fb2+xml'/></entry></feed>";
-        URL root=new URL(CatalogSearch.Source.FANTASY);
+        URL root=new URL("https://library.example.org/opds");
         Opds.Page artOnly=Opds.parse(root,feed.replace("<link href='/book.fb2' rel='http://opds-spec.org/acquisition' type='application/fb2+xml'/>","").getBytes(UTF_8));
         check(artOnly.rows.isEmpty()&&artOnly.covers.size()==1,"cover without book download");
         Opds.Entry row=Opds.parse(root,feed.getBytes(UTF_8)).rows.get(0);
@@ -101,11 +101,11 @@ public final class CatalogRecoveryTest {
     }
 
     private static void liveCover() throws Exception {
-        CatalogSearch.Source cool=new CatalogSearch.Source("CoolLib",CatalogSearch.Source.COOLLIB,false);
+        CatalogSearch.Source catalog=new CatalogSearch.Source("Project Gutenberg",Opds.GUTENBERG,false);
         List<CoverSearch.Choice> choices=new ArrayList<>();
-        CoverSearch.find(cool,"Я-легенда [litres]","Ричард Метсон","","",choices::add);
+        CoverSearch.find(catalog,"Pride and Prejudice","Jane Austen","","",choices::add);
         Bitmap bitmap=choices.get(0).image;
         check(bitmap!=null,"live cover");
-        System.out.println("PASS CoolLib "+bitmap.getWidth()+"x"+bitmap.getHeight());
+        System.out.println("PASS Gutenberg "+bitmap.getWidth()+"x"+bitmap.getHeight());
     }
 }

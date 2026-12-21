@@ -4,7 +4,7 @@ import {makeDocument} from './documents.js'
 import {imageBook} from './images.js'
 import {pinch,detectMode,pageImages,drawRegion,pagePart,pageStep,imageGestures} from './image-layout.js'
 import {fileType,archiveEntries,chmBook,fb3Book} from './containers.js'
-import {PageNumbers,configurePaginator,measurePages,readPageLayout,savePageLayout} from './pagination.js'
+import {PageNumbers,configurePaginator,measurePages,readPageLayout,savePageLayout,textColumnLimit} from './pagination.js'
 import {createAutoReading,scrollMotion} from './auto-reading.js'
 import {wordsBetween,ReadingPace,ActiveReadingTime,elapsedLabel,typicalReadingSpeed,readingSpeedSamples,readingPercentile,readingTimeLabel,readingDuration,chapterSeconds} from './reading-pace.js'
 import {scrollGuard} from './scroll-guard.js'
@@ -3071,11 +3071,14 @@ async function render(gesture,boundary,opening=false,swiping=false){
         chapterPages.clear()
         syncReturnButton()
         const width=stage.clientWidth,height=stage.clientHeight
+        const limit=textColumnLimit(Math.min(screen.width,screen.height),settings.font,fixed||bookFixed)
+        document.documentElement.style.setProperty('--text-column',limit+'px')
         stageSize=width+'x'+height
         const mode=bookFixed||inPages?'pages':'scroll'
         const joinedFlow=flowPages&&book.sections.filter(s=>s.linear!=='no').length>1
         paceLayout=[mode,stageSize,...layoutSettings.map(field=>settings[field]),settings.face,settings.align].join(':')+
-            (settings.hyphenation?'':':manual-hyphens')+(joinedFlow?':lines4':flowPages?':lines3':'')
+            (settings.hyphenation?'':':manual-hyphens')+(joinedFlow?':lines4':flowPages?':lines3':'')+
+            (limit<Math.min(width,780)?':col'+limit:'')
         paceKey='pace-v2:'+key+':'+mode
         const previousPace=stored(paceKey,{})
         pace=new ReadingPace(previousPace.layout===paceLayout?previousPace.samples:[])
@@ -3122,7 +3125,7 @@ async function render(gesture,boundary,opening=false,swiping=false){
         paintPages()
         if(!cachedLayout&&!pdfOriginal){
             const signal=(measurement=new AbortController()).signal
-            void measureLayout(width,height,signal,cacheKey,sectionHeights)
+            void measureLayout(Math.min(width,limit),height,signal,cacheKey,sectionHeights)
         }
     }catch(e){
         if(outgoing.length)release()

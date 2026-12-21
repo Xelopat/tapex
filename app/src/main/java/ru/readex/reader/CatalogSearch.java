@@ -11,20 +11,13 @@ import java.util.function.Consumer;
 /** Owned by one open sheet. Each feed has independent credentials and cancellation. */
 final class CatalogSearch {
     static final class Source {
-        static final String FANTASY="https://fantasy-worlds.org/opds";
-        static final String COOLLIB="https://coollib.net/opds";
         final String name,url;
+        boolean covers;
         final boolean calibre;
         boolean enabled=true;
         volatile URL template;
         private String user="",password="";
-        static String canonical(String url){
-            for(String root:new String[]{FANTASY,COOLLIB})
-                if(url.equals(root)||url.equals(root+"/"))return root;
-            return url;
-        }
-        Source(String name,String url,boolean calibre){this.name=name;this.url=canonical(url);this.calibre=calibre;}
-        boolean directSearch(){return url.equals(FANTASY)||url.equals(COOLLIB);}
+        Source(String name,String url,boolean calibre){this.name=name;this.url=url;this.calibre=calibre;}
         android.content.res.AssetManager assets;
         boolean builtin(){return url.equals(Opds.MOSHKOV)||url.equals(Opds.GUTENBERG)||
                 url.equals(CatalogBooks.WIKI)||url.equals(CatalogBooks.TOLSTOY);}
@@ -39,14 +32,6 @@ final class CatalogSearch {
         }
         void signOut(){user=password="";}
 
-        // Both catalogs also advertise generic search links on subpages.
-        // CoolLib's generic link returns two navigation folders, never works.
-        URL directTemplate() throws MalformedURLException{
-            if(url.equals(FANTASY))return new URL("https://fantasy-worlds.org/opdssearch?q={searchTerms}");
-            if(url.equals(COOLLIB))return new URL(COOLLIB+"/search?searchType=books&searchTerm={searchTerms}");
-            throw new MalformedURLException();
-        }
-
         Opds.Page find(CatalogClient client,String query) throws Exception {
             return find(client,query,template);
         }
@@ -54,7 +39,7 @@ final class CatalogSearch {
         Opds.Page find(CatalogClient client,String query,URL scope) throws Exception {
             if(url.equals(CatalogBooks.TOLSTOY))return CatalogBooks.tolstoy(assets,query);
             CatalogQuery wanted=new CatalogQuery(query);
-            URL search=directSearch()?directTemplate():scope;
+            URL search=scope;
             if(search==null&&!index()){
                 URL root=Opds.url(url,false);
                 if(url.equals(Opds.MOSHKOV))search=Opds.resolve(root,"GrepSearch?Search={searchTerms}");
@@ -65,15 +50,6 @@ final class CatalogSearch {
             }
             Opds.Page page=lookup(client,search,wanted.text);
             if(page.next!=null||!page.rows.isEmpty())return page;
-            if(url.equals(COOLLIB)&&wanted.key.length()>=3){
-                URL authors=new URL(COOLLIB+"/search?searchType=authors&searchTerm={searchTerms}");
-                URL shelf=CatalogBooks.coolAuthor(client.page(authors,wanted.text),wanted.text);
-                if(shelf!=null){
-                    page=CatalogBooks.books(client,client.page(shelf,null),wanted.text,false);
-                    page.search=search;
-                    if(page.next!=null||!page.rows.isEmpty())return page;
-                }
-            }
             // Only retry an empty successful feed. Never turn errors into extra requests.
             for(String alternative:wanted.alternatives()){
                 if(Thread.currentThread().isInterrupted())throw new InterruptedException();
@@ -90,7 +66,7 @@ final class CatalogSearch {
         private Opds.Page lookup(CatalogClient client,URL search,String query) throws Exception {
             if(url.equals(CatalogBooks.WIKI))return CatalogBooks.wiki(client,query);
             Opds.Page page=CatalogBooks.books(client,client.page(search,query),query,url.equals(Opds.MOSHKOV));
-            if(directSearch()||page.search==null)page.search=search;
+            if(page.search==null)page.search=search;
             return page;
         }
     }

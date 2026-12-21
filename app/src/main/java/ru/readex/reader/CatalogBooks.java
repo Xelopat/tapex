@@ -24,18 +24,6 @@ final class CatalogBooks {
         return true;
     }
 
-    // Only follow an actual author from this feed, never a facet or external link.
-    static URL coolAuthor(Opds.Page page,String query){
-        String term=key(query);
-        for(Opds.Entry row:page.rows){
-            URL url=row.section;
-            if(url!=null&&url.toString().startsWith(CatalogSearch.Source.COOLLIB+"/author/")&&
-                    url.getPath().matches("/opds/author/[0-9]+/?")&&url.getQuery()==null&&url.getRef()==null&&
-                    containsWords(key(row.title),term))return url;
-        }
-        return null;
-    }
-
     // One hop at most. A Lib.ru author can occur both as a heading and as
     // a matching link. Never walk category trees or fetch arbitrary origins.
     static Opds.Page books(CatalogClient client,Opds.Page page,String query,boolean moshkov) throws Exception {
