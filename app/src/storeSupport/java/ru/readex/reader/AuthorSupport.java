@@ -5,6 +5,6 @@ final class AuthorSupport {
     private AuthorSupport(){}
 
     static void open(LibraryActivity host,LibraryActivity.LibrarySettings menu){
-        menu.openWebsite();
+        menu.openExternalPage("https://tapex-reader.ru/#support");
     }
 }

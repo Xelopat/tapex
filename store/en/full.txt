@@ -5,7 +5,7 @@ Pick a folder or let Tapex find books across your phone. Download the next volum
 Sync with Google Drive
 Start a book on your phone and pick up where you left off on your tablet. Connect the same Google account on both devices to sync your reading position, bookmarks, quotes, notes and tags.
 
-If both devices already have the same file, you can leave it off the cloud. You can also choose which books to upload and whether to sync your personal dictionary and examples. To move your library to a new phone without the cloud, use a ZIP backup.
+Tapex also syncs books, covers, statistics, your dictionary and collections by default. Files and covers transfer over Wi-Fi. You can change these options and exclude individual books before signing in. Use a ZIP backup to transfer your library without the cloud.
 
 Search inside several books at once
 Remember a line but forgot the book? Search for a few words, then tap a matching passage to open it. When you search by title, author or series, Tapex can handle typos and even a keyboard set to the wrong language.

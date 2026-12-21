@@ -340,16 +340,16 @@
     <string name="sync_stats">Reading statistics</string>
     <string name="sync_words">Dictionary and examples</string>
     <string name="sync_shelves">Collections, favorites and queue</string>
-    <string name="sync_options">Also sync</string>
+    <string name="sync_options">What to sync</string>
     <string name="sync_default">Reading positions and notes always sync.</string>
-    <string name="sync_data_info">Fonts and settings stay on this device. Enable the same sections on both devices. Data on Drive has no extra encryption and stays there after disconnecting.</string>
+    <string name="sync_data_info">Reading settings stay on this device. Disconnecting leaves your data on Drive.</string>
     <string name="sync_book_info">Hidden folders and formats are skipped. Existing books stay on Drive.</string>
     <string name="sync_all_files">All books to Drive</string>
     <string name="sync_selected_files">Selected for Drive (%1$d)</string>
     <string name="sync_all">All books</string>
     <string name="sync_pick">Choose books</string>
     <string name="sync_wifi">Books and covers over Wi-Fi only</string>
-    <string name="sync_wifi_wait">Connect to Wi-Fi to transfer books and covers.</string>
+    <string name="sync_wifi_wait">Books and covers are waiting for Wi-Fi.</string>
     <string name="sync_copy">Copy on drive</string>
     <string name="sync_mobile_warning">This may use mobile data.</string>
     <string name="sync_book_failed">Some files could not be transferred. Check access and free space, then sync again.</string>
@@ -360,9 +360,7 @@
     <string name="sync_google">Google Drive</string>
     <string name="sync_google_unavailable">Google Drive sync requires Google Play services. Enable or update them, or transfer your library using a ZIP file.</string>
     <string name="sync_quota">Last operation, requests: %1$d, quota units: ~%2$d\nTotal, requests: %3$d, quota units: ~%4$d\n\nEstimated on this device only. Disconnecting resets the counters.</string>
-    <string name="sync_google_info">Tapex can only access its hidden folder on Drive.</string>
-    <string name="sync_privacy">Notes have no additional encryption.</string>
-    <string name="sync_connect">Start sync</string>
+    <string name="sync_connect">Sign in with Google</string>
     <string name="sync_now">Sync now</string>
     <string name="sync_auto">Sync in the background</string>
     <string name="sync_download_all">Download all</string>
@@ -874,7 +872,6 @@
     <string name="edition_switch">Replace</string>
     <string name="edition_confirm">Merge</string>
     <string name="edition_empty">No matching books in the library. You can choose a file from your device.</string>
-    <string name="catalog_start">Sync book list</string>
     <string name="catalog_list">Book list</string>
     <string name="catalog_storage">Manage storage</string>
     <string name="catalog_only">List only</string>
@@ -911,7 +908,14 @@
     <string name="sync_save_selection">Save selection</string>
     <string name="sync_try_again">Retry sync</string>
     <string name="sync_file_controls">Files and storage</string>
-    <string name="sync_start_summary">Drive will sync reading positions and notes. Book files stay on this device.</string>
+    <string name="sync_summary_books">books and covers</string>
+    <string name="sync_summary_list">your book list</string>
+    <string name="sync_summary_selected">your book list and selected files</string>
+    <string name="sync_summary_reading">reading positions, bookmarks and notes</string>
+    <string name="sync_summary_stats">reading statistics</string>
+    <string name="sync_summary_words">your dictionary</string>
+    <string name="sync_summary_shelves">collections</string>
+    <string name="sync_start_summary">When you sign in, Tapex will sync %1$s with Google Drive.</string>
     <string name="sync_filter_files">Files (%1$d)</string>
     <string name="zip_file_count">Files in ZIP (%1$d)</string>
     <string name="sync_mobile_info">Books and covers may use mobile data.</string>
@@ -1013,7 +1017,7 @@
     <string name="format_txt" translatable="false">TXT</string>
     <string name="webview_unavailable">Enable or update Android System WebView or Chrome to read books. Tap to return to the library.</string>
     <string name="webview_preview_unavailable">Enable or update Android System WebView or Chrome to see the preview.</string>
-    <string name="sync_link_hint">Sync across devices</string>
+    <string name="sync_link_hint">Pick up where you left off on another device</string>
     <string name="scan_empty_hint">No books found. Check which folders and formats are included.</string>
     <string name="refresh_added">New files — %1$d</string>
     <string name="refresh_dropped">Unavailable files — %1$d</string>
@@ -1034,7 +1038,7 @@
     <string name="help_dictionary">Select a word, tap the three dots on the selection toolbar and choose Dictionary. Tap the translation icon next to the word to translate it. Open More in the library dictionary to change languages or manage offline dictionaries.</string>
     <string name="help_comic">Tap the current layout at the bottom of a comic. Tapex highlights the detected mode. Change the reading direction or select a vertical webtoon. Spread two fingers to zoom.</string>
     <string name="help_styles">Use Only for this book to keep changes local. A saved style is a reusable combination of font, margins and colors.</string>
-    <string name="help_data">Transfer selected data manually with ZIP. Connect Google Drive separately. Enable book files in sync settings to include the originals.</string>
+    <string name="help_data">Use a ZIP for a one-time transfer. To sync, sign in with the same Google Account on both devices. Books and covers transfer over Wi-Fi by default. Tap a book in the library to download it.</string>
     <string name="all_folder_count">Excluded folders (%1$d)</string>
     <string name="help_auto">Open More and choose Auto-scroll. Choose it again to stop scrolling.</string>
     <string name="tapex_website">Tapex website</string>

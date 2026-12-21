@@ -52,6 +52,7 @@ public final class LibraryTransferActivity extends Surface {
     private LinearLayout pane,bar;
     private ScrollView scroll;
     private int cloudOffset;
+    private boolean editingSync;
     private int page;
     private Book current;
     private String entry;
@@ -106,6 +107,7 @@ public final class LibraryTransferActivity extends Surface {
     }
 
     private void home() {
+        editingSync=false;
         clearPreview();
         if(exported!=null){exported.delete();exported=null;}
         if(initialSelection!=null){chooseExport();return;}
@@ -142,11 +144,11 @@ public final class LibraryTransferActivity extends Surface {
     }
 
     private void cloud(){
-        heading(R.string.sync_title);
+        heading(editingSync?R.string.sync_options:R.string.sync_title);
         android.content.SharedPreferences prefs=CloudSync.prefs(this);
         if(CloudSync.active()){
             text(CloudSync.progress(this));
-            pane.postDelayed(()->{if(live(generation)&&page==R.string.sync_title)cloud();},750);
+            pane.postDelayed(()->{if(live(generation)&&syncPage(page))cloud();},750);
             return;
         }
         String type=prefs.getString(CloudSync.TYPE,null);
@@ -157,18 +159,19 @@ public final class LibraryTransferActivity extends Surface {
                 link(R.string.transfer_restore,R.drawable.library_open_file,()->pick(PICK_IMPORT),R.string.transfer_restore_hint);
                 return;
             }
-            text(getString(R.string.sync_start_summary));
-            CheckBox list=choice();
-            list.setText(R.string.catalog_start);
-            list.setChecked(CloudLibrary.listed(prefs));
-            pane.addView(list);
-            exclusions(prefs);
-            text(getString(R.string.sync_google_info)).setTextSize(14);
-            text(getString(R.string.sync_privacy)).setTextSize(14);
-            button(R.string.sync_connect,()->{
-                prefs.edit().putBoolean(CloudLibrary.LIST,list.isChecked()).apply();
-                syncNow();
-            });
+            SyncOptions.prepare(prefs);
+        }
+        if(editingSync){
+            syncSettings(prefs);
+            return;
+        }
+        if(type==null){
+            text(getString(R.string.sync_start_summary, syncSummary(prefs)));
+            if(CloudLibrary.listed(prefs))
+                text(getString(prefs.getBoolean(CloudLibrary.WIFI,false)?R.string.sync_wifi:R.string.sync_mobile_info)).setTextSize(14);
+            Button connect=button(R.string.sync_connect,this::syncNow);
+            connect.getLayoutParams().width=LinearLayout.LayoutParams.MATCH_PARENT;
+            link(R.string.sync_options,R.drawable.library_settings,this::openSyncSettings);
             return;
         }
         TextView provider=text(getString(R.string.sync_google));
@@ -194,6 +197,50 @@ public final class LibraryTransferActivity extends Surface {
             text(getString(CloudSync.errorLabel(error)));
         }
         button("sync_conflict".equals(error)?R.string.sync_review:error.isEmpty()?R.string.sync_now:R.string.sync_try_again,this::syncNow);
+        link(R.string.sync_options,R.drawable.library_settings,this::openSyncSettings);
+        if(CloudLibrary.listed(prefs)){
+            int missing=new CloudDownloads.Plan(CloudLibrary.available(prefs),null).books.size();
+            if(missing>0)button(R.string.sync_download_all,()->cloudDownloads.confirm(null,
+                getString(R.string.sync_library_download),this::cloud))
+                .setText(getString(R.string.sync_download_count,missing));
+        }
+        if(CloudLibrary.listed(prefs))button(R.string.catalog_storage,this::storage);
+        themedText(text(getString(R.string.sync_account)),INK,Typeface.BOLD);
+        text(getString(R.string.sync_data_info)).setTextSize(14);
+        button(R.string.sync_disconnect,()->dialog().setMessage(R.string.sync_confirm)
+            .setNegativeButton(android.R.string.cancel,null)
+            .setPositiveButton(R.string.sync_disconnect,(d,w)->{
+                busy(R.string.sync_running,false);
+                CloudSync.disconnect(this,ok->{
+                    if(!isFinishing()&&!isDestroyed()){cloud();if(!ok)alert(ReaderWeb.dataError(this,R.string.sync_invalid));}
+                });
+            }).show());
+    }
+
+    private void openSyncSettings(){
+        editingSync=true;
+        cloud();
+    }
+
+    private String syncSummary(android.content.SharedPreferences p){
+        List<String> items=new ArrayList<>();
+        if(CloudLibrary.listed(p)){
+            int books=R.string.sync_summary_list;
+            if(p.getBoolean(CloudLibrary.CATALOG,false)){
+                if(!p.getBoolean(CloudLibrary.SELECTIVE,false))books=R.string.sync_summary_books;
+                else if(!p.getStringSet(CloudLibrary.SELECTED,java.util.Collections.emptySet()).isEmpty())
+                    books=R.string.sync_summary_selected;
+            }
+            items.add(getString(books));
+        }
+        items.add(getString(R.string.sync_summary_reading));
+        if(p.getBoolean(CloudData.STATS,false))items.add(getString(R.string.sync_summary_stats));
+        if(p.getBoolean(CloudData.WORDS,false))items.add(getString(R.string.sync_summary_words));
+        if(p.getBoolean(CloudData.SHELVES,false))items.add(getString(R.string.sync_summary_shelves));
+        return android.icu.text.ListFormatter.getInstance(getResources().getConfiguration().getLocales().get(0)).format(items);
+    }
+
+    private void syncSettings(android.content.SharedPreferences prefs){
         android.widget.Switch auto=new android.widget.Switch(this);
         auto.setText(R.string.sync_auto);
         auto.setMinHeight(dp(54));
@@ -201,7 +248,6 @@ public final class LibraryTransferActivity extends Surface {
         themedSwitch(auto);
         auto.setChecked(prefs.getBoolean(CloudSync.AUTO,true));
         pane.addView(auto,new LinearLayout.LayoutParams(-1,-2));
-        themedText(text(getString(R.string.sync_options)),INK,Typeface.BOLD);
         text(getString(R.string.sync_default)).setTextSize(14);
         syncOption(prefs,CloudLibrary.LIST,R.string.catalog_list);
         syncOption(prefs,CloudData.STATS,R.string.sync_stats);
@@ -229,24 +275,8 @@ public final class LibraryTransferActivity extends Surface {
             if(enabled){CloudSync.optionsChanged();CloudSyncJob.enqueue(this);}
             else CloudSyncJob.clear(this);
         });
-        if(CloudLibrary.listed(prefs)){
-            int missing=new CloudDownloads.Plan(CloudLibrary.available(prefs),null).books.size();
-            if(missing>0)button(R.string.sync_download_all,()->cloudDownloads.confirm(null,
-                getString(R.string.sync_library_download),this::cloud))
-                .setText(getString(R.string.sync_download_count,missing));
-        }
-        if(CloudLibrary.listed(prefs))button(R.string.catalog_storage,this::storage);
         exclusions(prefs);
-        themedText(text(getString(R.string.sync_account)),INK,Typeface.BOLD);
-        text(getString(R.string.sync_data_info)).setTextSize(14);
-        button(R.string.sync_disconnect,()->dialog().setMessage(R.string.sync_confirm)
-            .setNegativeButton(android.R.string.cancel,null)
-            .setPositiveButton(R.string.sync_disconnect,(d,w)->{
-                busy(R.string.sync_running,false);
-                CloudSync.disconnect(this,ok->{
-                    if(!isFinishing()&&!isDestroyed()){cloud();if(!ok)alert(ReaderWeb.dataError(this,R.string.sync_invalid));}
-                });
-            }).show());
+        button(R.string.done,this::navigateBack);
     }
 
     private void syncOption(android.content.SharedPreferences prefs,String key,int label){
@@ -326,7 +356,7 @@ public final class LibraryTransferActivity extends Surface {
     }
 
     private void saveUploads(android.content.SharedPreferences prefs,Set<String> selected,Set<String> hints,boolean wifi){
-        if(!prefs.contains(CloudSync.TYPE)||CloudSync.active()){cloud();alert(R.string.sync_running);return;}
+        if(CloudSync.active()){cloud();alert(R.string.sync_running);return;}
         busy(R.string.sync_hashing,true);
         work(()->new CloudStorage.Summary(this,selected),summary->{
             cloud();
@@ -341,7 +371,7 @@ public final class LibraryTransferActivity extends Surface {
     }
 
     private void enableUploads(android.content.SharedPreferences prefs,Set<String> selected,Set<String> hints,boolean wifi){
-        if(!prefs.contains(CloudSync.TYPE)||CloudSync.active()){cloud();alert(R.string.sync_running);return;}
+        if(CloudSync.active()){cloud();alert(R.string.sync_running);return;}
         android.content.SharedPreferences.Editor edit=prefs.edit().putBoolean(CloudLibrary.LIST,true).putBoolean(CloudLibrary.CATALOG,true)
             .putBoolean(CloudLibrary.SELECTIVE,selected!=null).putBoolean(CloudLibrary.WIFI,wifi);
         if(selected!=null)edit.putStringSet(CloudLibrary.SELECTED,selected).putStringSet(CloudLibrary.PREFERRED,hints);
@@ -1178,14 +1208,18 @@ public final class LibraryTransferActivity extends Surface {
         return box;
     }
 
+    private static boolean syncPage(int id){
+        return id==R.string.sync_title||id==R.string.sync_options;
+    }
+
     private void heading(int title) {
         // Preserve the settings position across option changes and local file scans.
-        if(page==R.string.sync_title)cloudOffset=scroll.getScrollY();
+        if(syncPage(page)&&(!syncPage(title)||page==title))cloudOffset=scroll.getScrollY();
         else if(page!=R.string.sync_hashing&&page!=R.string.catalog_storage)cloudOffset=0;
         page=title;
         pane.removeAllViews();
         scroll.scrollTo(0,0);
-        if(title==R.string.sync_title&&cloudOffset>0&&!CloudSync.active()){
+        if(syncPage(title)&&cloudOffset>0&&!CloudSync.active()){
             int offset=cloudOffset;
             scroll.post(()->{if(page==title)scroll.scrollTo(0,offset);});
         }
@@ -1318,6 +1352,7 @@ public final class LibraryTransferActivity extends Surface {
     private void navigateBack(){
         if(applying)return;
         if(page==R.string.sync_hashing){cancel();cloud();return;}
+        if(page==R.string.sync_options){editingSync=false;cloud();return;}
         if(page==R.string.catalog_storage){cloud();return;}
         if(page==R.string.sync_title||page==R.string.sync_running){home();return;}
         if(page==R.string.transfer_ready){reviseExport();return;}

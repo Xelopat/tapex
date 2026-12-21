@@ -134,10 +134,11 @@ final class CloudSync {
             CloudSyncJob.clear(app);
             CloudFiles.clearSnapshots();
             optionsChanged();
-            // Forget access credentials and opt-ins. Retain the last replica's
+            // Forget credentials. Preserve local restrictions and the last replica's
             // identity and merge baselines to distinguish offline edits on return.
             SharedPreferences p=prefs(app);
             SharedPreferences.Editor reset=p.edit().clear();
+            SyncOptions.retain(p,reset);
             for(String key:new String[]{"device","linked",CatalogState.KNOWN,CatalogState.PENDING,CatalogState.SEEN,CatalogState.ROOTS,CloudLibrary.LINKS,CloudLibrary.REVISIONS,"base-words","base-shelves","base-stats","applying-words","applying-shelves"})
                 if(p.contains(key))reset.putString(key,p.getString(key,null));
             if(p.contains(TYPE))reset.putString("last-scope",scope(p.getString(TYPE,""),p.getString("account","")));
@@ -176,7 +177,7 @@ final class CloudSync {
     private final BooleanSupplier visible;
     private final Listener listener;
     private final CloudData data;
-    private final long generation;
+    private long generation;
     private java.util.function.Consumer<Boolean> jobDone;
     private volatile boolean stopped;
     private volatile CloudFiles transport;
@@ -289,10 +290,21 @@ final class CloudSync {
     private void connectAndMerge(CloudFiles files,JSONArray docs,String scope){
         if(!p.contains(TYPE)){
             SharedPreferences.Editor connection=p.edit();
-            if(transferApproved)connection.clear();
-            connection.putBoolean(CloudLibrary.LIST,CloudLibrary.listed(p)).putString(TYPE,GOOGLE).putString("device",device)
+            boolean listed=!transferApproved&&CloudLibrary.listed(p);
+            if(transferApproved)connection.clear().putBoolean(AUTO,p.getBoolean(AUTO,true))
+                .putBoolean(CloudLibrary.WIFI,p.getBoolean(CloudLibrary.WIFI,true));
+            connection.putBoolean(CloudLibrary.LIST,listed).putString(TYPE,GOOGLE).putString("device",device)
                 .putString("account",files.account()).putString("last-scope",scope)
                 .putBoolean("allow-transfer",transferApproved).apply();
+            // The first pass could not queue a retry before it had an account.
+            CloudSyncJob.enqueue(app);
+            generation=p.getLong(CloudSyncJob.PENDING,0);
+            if(transferApproved){
+                // The original snapshot still includes the previous account's optional
+                // sections and baselines. Rebuild under the new, basic-only scope.
+                new CloudSync(app,visible,listener).google();
+                return;
+            }
         }else if(!p.contains("account"))p.edit().putString("account",files.account()).apply();
         if(p.getBoolean("allow-transfer",false))try{
             data.input=new JSONObject(data.input).put("allowTransfer",true).toString();
