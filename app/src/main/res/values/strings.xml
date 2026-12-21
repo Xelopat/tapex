@@ -13,7 +13,7 @@
     <string name="another_book">Another</string>
     <string name="open_shelf">Open shelf</string>
     <string name="arrange_shelf">Reorder books</string>
-    <string name="automatic_order">Reset order</string>
+    <string name="shelf_manual_order">Custom order</string>
     <string name="shelf_move_up">Move up</string>
     <string name="shelf_move_down">Move down</string>
     <string name="favorites">Favorites</string>
@@ -181,8 +181,8 @@
     <string name="notes_no_results">No matches found</string>
     <string name="notes_export_title">Export notes</string>
     <string name="notes_selected">Selected %1$d of %2$d</string>
-    <string name="notes_export_saved">Notes saved</string>
-    <string name="notes_export_failed">Could not save notes</string>
+    <string name="notes_export_saved">File saved</string>
+    <string name="notes_export_failed">Could not save file</string>
     <string name="notes_load_failed">Could not open notes</string>
     <string name="notes_unknown_book">Unknown book</string>
     <string name="notes_book_unavailable">Book unavailable</string>
@@ -1025,7 +1025,8 @@
     <string name="library_order">Custom library order</string>
     <string name="scan_format_help">Filters affect discovery only. You can still open any supported book directly.</string>
     <string name="remove_library_note">Delete this saved item?</string>
-    <string name="delete_swipe">Swipe left on an item to delete it.</string>
+    <string name="delete_swipe">Swipe left to delete. To select multiple items, hold the first one and tap the others. Use the selection menu to add tags or export entries. Undo appears at the bottom after deletion.</string>
+    <string name="delete_selected_entries">Delete selected items (%1$d)?</string>
     <string name="dictionary_language">Translation language</string>
     <string name="dictionary_auto">Device language</string>
     <string name="help_library">Use Add books to open a file, choose a folder or scan your device. In Folders and scanning, exclude folders or formats. You can still open a PDF directly if PDF scanning is off.</string>
@@ -1057,4 +1058,21 @@
     <string name="note_kind_comment">Note</string>
     <string name="help_card_pick">Choose Quote as image in the selection menu. Tap the name below the card, scroll through the collections at the top and tap an image below. Tap either side of the card to browse backgrounds.</string>
     <string name="webview_data_unavailable">Enable or update Android System WebView or Chrome to access reading data, then try again.</string>
+    <string name="batch_tags">Add tags</string>
+    <string name="batch_export">Export</string>
+    <string name="batch_tags_hint">Tags separated by commas</string>
+    <string name="collection_changed">Changes could not be saved. Refresh the list and try again.</string>
+    <string name="collection_undo">Undo</string>
+    <string name="collection_deleted">Deleted: %1$d</string>
+    <string name="example_save_first">Save your edits first</string>
+    <string name="example_open">Open in book</string>
+    <string name="word_sort_recent">Newest first</string>
+    <string name="word_sort_word">By word</string>
+    <string name="word_sort_book">By book</string>
+    <string name="text_search_books">Search book text</string>
+    <string name="text_search_title">“%1$s”</string>
+    <string name="text_search_pause">Pause</string>
+    <string name="text_search_resume">Continue</string>
+    <string name="text_search_progress">Checked %1$d of %2$d. Found %3$d</string>
+    <string name="text_search_skipped">Skipped or partially checked: %1$d</string>
 </resources>

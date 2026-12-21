@@ -18,7 +18,6 @@ import java.util.*;
 /** Personal vocabulary. No dictionary provider or network access is required. */
 final class Vocabulary {
     private static final ExecutorService worker=Executors.newSingleThreadExecutor();
-    private static final Handler main=new Handler(Looper.getMainLooper());
     private final SharedPreferences prefs;
 
     Vocabulary(SharedPreferences prefs){this.prefs=prefs;}
@@ -59,7 +58,7 @@ final class Vocabulary {
     private Vocabulary(Surface host){this(storage(host));}
 
     static final class Word {
-        final String key,text,meaning,definition,normalizedText;
+        final String key,text,meaning,definition,normalizedText,labels;
         final long time;
         final JSONArray examples;
         final JSONObject data;
@@ -82,6 +81,8 @@ final class Vocabulary {
             meaning=data.optBoolean("unified")?note:withResult(note,definition);
             time=data.getLong("time");
             examples=data.getJSONArray("examples");
+            Map<String,String> tags=tags(data);
+            labels=tags.isEmpty()?"":"#"+String.join("  #",tags.values());
         }
         String displayTitle(){
             String lemma=data.optString("lemma");
@@ -101,7 +102,7 @@ final class Vocabulary {
         }
         String search(){
             if(searchIndex!=null)return searchIndex;
-            StringBuilder result=new StringBuilder(text).append(' ').append(displayTitle()).append(' ').append(meaning);
+            StringBuilder result=new StringBuilder(text).append(' ').append(displayTitle()).append(' ').append(meaning).append(' ').append(labels);
             for(int i=0;i<examples.length();i++)result.append(' ').append(book(i)).append(' ').append(example(i));
             return searchIndex=CatalogRules.normalize(result.toString());
         }
@@ -157,15 +158,19 @@ final class Vocabulary {
             if(word==null){Toast.makeText(host,R.string.dictionary_short,Toast.LENGTH_SHORT).show();return;}
             done.run();
             String hash=passage.optString("sourceHash");
-            if(hash.matches("[a-f0-9]{64}"))word.examples.getJSONObject(word.examples.length()-1).put("sourceHash",hash);
-            store.card(host,word,true);
+            if(hash.matches("[a-f0-9]{64}")){
+                JSONObject last=word.examples.getJSONObject(word.examples.length()-1);
+                last.put("sourceHash",hash);
+                if(passage.has("source"))last.put("source",passage.getJSONObject("source"));
+            }
+            store.card(host,word,null,null);
         }catch(JSONException invalid){Toast.makeText(host,R.string.save_file_failed,Toast.LENGTH_SHORT).show();}
     }
 
     List<Word> all(){
         List<Word> result=new ArrayList<>();
         for(Map.Entry<String,?> entry:prefs.getAll().entrySet()){
-            try{result.add(new Word(entry.getKey(),new JSONObject(entry.getValue().toString())));}
+            try{result.add(new Word(entry.getKey(),new JSONObject(entry.getValue().toString()),entry.getValue().toString(),false));}
             catch(JSONException ignored){}
         }
         result.sort(Comparator.comparingLong((Word word)->word.time).reversed());
@@ -207,6 +212,95 @@ final class Vocabulary {
     }
 
     void delete(Word word){prefs.edit().remove(word.key).apply();}
+
+    boolean deleteSelected(List<Word> words){
+        SharedPreferences.Editor editor=prefs.edit();
+        for(Word word:words){
+            if(!Objects.equals(word.original,prefs.getString(word.key,null)))return false;
+            editor.remove(word.key);
+        }
+        editor.apply();
+        return true;
+    }
+
+    static Map<String,String> tags(JSONObject data){
+        Map<String,String> tags=new LinkedHashMap<>();
+        JSONArray labels=data.optJSONArray("tags");
+        if(labels!=null)for(int i=0;i<labels.length();i++){
+            String label=clean(labels.optString(i));
+            if(!label.isEmpty())tags.putIfAbsent(CatalogRules.normalize(label),label);
+        }
+        return tags;
+    }
+
+    boolean setTags(List<Word> words,String text,boolean replace){
+        SharedPreferences.Editor edit=prefs.edit();
+        try{
+            for(Word word:words){
+                if(!Objects.equals(word.original,prefs.getString(word.key,null)))return false;
+                Map<String,String> labels=replace?new LinkedHashMap<>():tags(word.data);
+                for(String label:text.split("[,;#\n]+")){
+                    label=clean(label);
+                    if(!label.isEmpty())labels.putIfAbsent(CatalogRules.normalize(label),label);
+                }
+                JSONObject updated=new JSONObject(word.original);
+                if(labels.isEmpty())updated.remove("tags");
+                else updated.put("tags",new JSONArray(labels.values()));
+                edit.putString(word.key,updated.toString());
+            }
+        }catch(JSONException invalid){return false;}
+        edit.apply();
+        return true;
+    }
+
+    boolean restore(List<Word> words){
+        SharedPreferences.Editor editor=prefs.edit();
+        for(Word word:words){
+            if(word.original==null||prefs.contains(word.key))return false;
+            editor.putString(word.key,word.original);
+        }
+        editor.apply();
+        return true;
+    }
+
+    private void remove(Surface host,List<Word> words,LibraryNotes.Undo undo){
+        if(!deleteSelected(words)){LibraryNotes.failed(host);return;}
+        CloudSyncJob.enqueue(host);
+        undo.offer(words.size(),()->{
+            if(restore(words))CloudSyncJob.enqueue(host);
+            else LibraryNotes.failed(host);
+        });
+    }
+
+    static void sort(List<Word> words,int order,Locale locale){
+        if(order==0){words.sort(Comparator.comparingLong((Word w)->w.time).reversed());return;}
+        java.text.Collator collator=java.text.Collator.getInstance(locale);
+        collator.setStrength(java.text.Collator.SECONDARY);
+        Comparator<Word> byWord=Comparator.comparing(w->w.text,collator);
+        if(order==2){
+            Comparator<Word> byBook=Comparator.comparing(w->{
+                int last=w.examples.length()-1;
+                return last<0||w.book(last).isEmpty()?null:w.book(last);
+            },Comparator.nullsLast(collator));
+            words.sort(byBook.thenComparing(byWord));
+        }else words.sort(byWord);
+    }
+
+    static String exportText(List<Word> words,String title,boolean markdown){
+        StringBuilder text=new StringBuilder(markdown?"# ":"").append(title).append("\n\n");
+        for(Word word:words){
+            text.append(markdown?"## "+LibraryNotes.escape(word.text):word.text).append("\n\n");
+            for(String line:new String[]{word.meaning,word.labels})
+                if(!line.isEmpty())text.append(markdown?LibraryNotes.escape(line):line).append("\n\n");
+            for(int i=word.examples.length()-1;i>=0;i--){
+                String example=word.example(i),book=word.book(i);
+                if(!example.isEmpty())text.append(markdown?"> "+LibraryNotes.escape(example).replace("\n","\n> "):example).append('\n');
+                if(!book.isEmpty())text.append(markdown?LibraryNotes.escape(book):book).append('\n');
+                text.append('\n');
+            }
+        }
+        return text.toString();
+    }
 
     private static LinearLayout column(Surface host){
         LinearLayout form=new LinearLayout(host);
@@ -305,7 +399,7 @@ final class Vocabulary {
         clear.setOnClickListener(v->search.setText(""));
         tools.addView(clear,new LinearLayout.LayoutParams(host.dp(48),host.dp(48)));
         LinearLayout.LayoutParams searchParams=new LinearLayout.LayoutParams(-1,-2);
-        searchParams.setMargins(0,host.dp(6),0,host.dp(4));
+        searchParams.setMargins(host.dp(18),host.dp(6),host.dp(18),host.dp(4));
         form.addView(tools,searchParams);
         clear.setVisibility(View.GONE);
         search.addTextChangedListener(new TextWatcher(){
@@ -318,9 +412,17 @@ final class Vocabulary {
         return tools;
     }
 
-    static View list(Surface host,AlertDialog collection){
+    static final class Panel {
+        final View view;
+        final Runnable chooseSort;
+        Panel(View view,Runnable chooseSort){this.view=view;this.chooseSort=chooseSort;}
+    }
+
+    static Panel list(LibraryActivity host,AlertDialog collection,SwipeList.SelectionBar bar,LibraryNotes.Undo undo){
+        SharedPreferences options=host.getSharedPreferences("collection-view",0);
         Vocabulary store=new Vocabulary(host);
         LinearLayout form=column(host);
+        form.setPadding(0,0,0,0);
         EditText search=new EditText(host);
         View tools=searchBar(host,form,search,R.string.dictionary_search);
         TextView empty=label(host,"",false);
@@ -329,7 +431,7 @@ final class Vocabulary {
         empty.setPadding(host.dp(16),host.dp(24),host.dp(16),host.dp(16));
         FrameLayout results=new FrameLayout(host);
         form.addView(results,new LinearLayout.LayoutParams(-1,0,1));
-        SwipeList list=new SwipeList(host);
+        SwipeList<Word> list=new SwipeList<>(host,bar);
         results.addView(list,-1,-1);
         results.addView(empty,-1,-2);
         list.setDivider(new android.graphics.drawable.ColorDrawable(host.appearance.line));
@@ -340,6 +442,8 @@ final class Vocabulary {
             final List<Word> visible=new ArrayList<>();
             void reload(){
                 words=store.all();
+                int order=options.getInt("word-order",0);
+                if(order!=0)sort(words,order,host.getResources().getConfiguration().getLocales().get(0));
                 tools.setVisibility(words.isEmpty()?View.GONE:View.VISIBLE);
                 filter();
             }
@@ -363,7 +467,7 @@ final class Vocabulary {
                 if(row==null){
                     row=new LinearLayout(host);
                     row.setOrientation(LinearLayout.VERTICAL);
-                    row.setPadding(host.dp(3),host.dp(12),host.dp(3),host.dp(12));
+                    row.setPadding(host.dp(21),host.dp(12),host.dp(21),host.dp(12));
                     TextView heading=label(host,"",true);
                     heading.setTextSize(18);
                     heading.setMaxLines(2);
@@ -391,7 +495,8 @@ final class Vocabulary {
                 TextView sub=(TextView)row.getChildAt(1),source=(TextView)row.getChildAt(2);
                 sub.setText(word.preview());
                 sub.setVisibility(sub.length()==0?View.GONE:View.VISIBLE);
-                source.setText(last<0?"":word.book(last));
+                String book=last<0?"":word.book(last);
+                source.setText(word.labels.isEmpty()?book:word.labels+(book.isEmpty()?"":"   "+book));
                 source.setVisibility(source.length()==0?View.GONE:View.VISIBLE);
                 return row;
             }
@@ -399,27 +504,39 @@ final class Vocabulary {
         Words adapter=new Words();
         adapter.reload();
         list.setAdapter(adapter);
-        list.onRemove(index->{
-            Word word=adapter.getItem(index);
-            host.dialog().setMessage(host.getString(R.string.delete_custom_item,word.text))
-                .setNegativeButton(R.string.cancel,null)
-                .setPositiveButton(R.string.delete,(d,i)->{
-                    store.delete(word);
-                    CloudSyncJob.enqueue(host);
-                }).show();
-        });
-        // Refresh the list when a card is saved or deleted.
-        form.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
-            final SharedPreferences.OnSharedPreferenceChangeListener changes=(prefs,key)->adapter.reload();
-            public void onViewAttachedToWindow(View view){store.prefs.registerOnSharedPreferenceChangeListener(changes);}
-            public void onViewDetachedFromWindow(View view){store.prefs.unregisterOnSharedPreferenceChangeListener(changes);}
-        });
-        list.setOnItemClickListener((parent,row,index,id)->{
-            AlertDialog card=store.card(host,adapter.getItem(index),false);
+        list.extraActions(selected->LibraryNotes.askTags(host,text->{
+            if(store.setTags(selected,text,false))CloudSyncJob.enqueue(host);
+            else LibraryNotes.failed(host);
+        }),selected->LibraryNotes.askFormat(host,markdown->host.chooseTextFile("tapex-dictionary",markdown,
+            ()->exportText(selected,host.getString(R.string.dictionary),markdown))));
+        list.actions(adapter::getItem,word->{
+            AlertDialog card=store.card(host,word,collection,undo);
             collection.hide();
             card.setOnDismissListener(d->{
-                if(!host.isFinishing()&&!host.isDestroyed())collection.show();
+                if(!host.isFinishing()&&!host.isDestroyed()&&collection.getWindow().getDecorView().isAttachedToWindow())collection.show();
             });
+        },selected->{
+            String message=selected.size()==1?host.getString(R.string.delete_custom_item,selected.get(0).text):
+                host.getString(R.string.delete_selected_entries,selected.size());
+            host.dialog().setMessage(message)
+                .setNegativeButton(R.string.cancel,null)
+                .setPositiveButton(R.string.delete,(d,i)->{
+                    store.remove(host,selected,undo);
+                    list.finishSelection();
+                }).show();
+        });
+        // A batch edit sends one preferences callback per key. Reload once.
+        form.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+            boolean queued;
+            final Runnable refresh=()->{queued=false;adapter.reload();};
+            final SharedPreferences.OnSharedPreferenceChangeListener changes=(prefs,key)->{
+                if(!queued){queued=true;form.post(refresh);}
+            };
+            public void onViewAttachedToWindow(View view){store.prefs.registerOnSharedPreferenceChangeListener(changes);}
+            public void onViewDetachedFromWindow(View view){
+                store.prefs.unregisterOnSharedPreferenceChangeListener(changes);
+                form.removeCallbacks(refresh);
+            }
         });
         search.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence value,int start,int count,int after){}
@@ -427,10 +544,19 @@ final class Vocabulary {
             public void afterTextChanged(Editable value){}
         });
         form.requestFocus();
-        return form;
+        return new Panel(form,()->{
+            String[] labels={host.getString(R.string.word_sort_recent),host.getString(R.string.word_sort_word),
+                host.getString(R.string.word_sort_book)};
+            host.dialog().setTitle(R.string.sort).setSingleChoiceItems(labels,options.getInt("word-order",0),(d,i)->{
+                options.edit().putInt("word-order",i).apply();
+                adapter.reload();
+                list.setSelection(0);
+                d.dismiss();
+            }).setNegativeButton(R.string.cancel,null).show();
+        });
     }
 
-    private static void example(Surface host,LinearLayout parent,Word word,int i){
+    private static void example(Surface host,LinearLayout parent,Word word,int i,java.util.function.Consumer<JSONObject> open){
         LinearLayout block=new LinearLayout(host);
         block.setOrientation(LinearLayout.VERTICAL);
         block.setBackground(background(host,host.appearance.control,12));
@@ -450,8 +576,21 @@ final class Vocabulary {
             });
             block.addView(excerpt);
         }
-        if(!word.book(i).isEmpty()){
-            TextView source=label(host,word.book(i),false);
+        JSONObject example=word.examples.optJSONObject(i);
+        boolean link=open!=null&&example.has("source")&&example.has("sourceHash");
+        if(link||!word.book(i).isEmpty()){
+            TextView source=label(host,word.book(i).isEmpty()?host.getString(R.string.example_open):word.book(i),false);
+            if(link){
+                host.themedText(source,Surface.GREEN,Typeface.BOLD);
+                source.setMinHeight(host.dp(44));
+                source.setGravity(Gravity.CENTER_VERTICAL);
+                source.setContentDescription(host.getString(R.string.example_open)+" "+word.book(i));
+                android.graphics.drawable.Drawable icon=host.getDrawable(R.drawable.example_book).mutate();
+                icon.setTint(host.appearance.accent);
+                source.setCompoundDrawablePadding(host.dp(8));
+                source.setCompoundDrawablesRelativeWithIntrinsicBounds(icon,null,null,null);
+                source.setOnClickListener(v->open.accept(example));
+            }
             source.setTextSize(13);
             if(block.getChildCount()>0)source.setPadding(0,host.dp(8),0,0);
             block.addView(source);
@@ -461,7 +600,8 @@ final class Vocabulary {
         if(block.getChildCount()>0)parent.addView(block,params);
     }
 
-    private AlertDialog card(Surface host,Word word,boolean quick){
+    private AlertDialog card(Surface host,Word word,AlertDialog collection,LibraryNotes.Undo undo){
+        boolean quick=collection==null;
         LinearLayout form=column(host);
         ScrollView scroll=new ScrollView(host);
         scroll.addView(form);
@@ -503,15 +643,28 @@ final class Vocabulary {
         form.addView(panel.offer);
         // Source information belongs to the definition, independent of the book passages.
         form.addView(panel.credits);
+        AlertDialog.Builder builder=host.dialog().setView(scroll).setPositiveButton(R.string.save,null)
+            .setNegativeButton(R.string.cancel,null);
+        if(!quick)builder.setNeutralButton(R.string.text_selection_more,null);
+        AlertDialog dialog=builder.create();
+        java.util.function.BooleanSupplier dirty=()->!word.text.contentEquals(heading.getText())
+            ||!word.meaning.contentEquals(note.getText());
+        java.util.function.Consumer<JSONObject> open=quick?null:
+            example->((LibraryActivity)host).openExample(example,dialog,collection,dirty);
+        if(!word.labels.isEmpty()){
+            TextView tags=label(host,word.labels,false);
+            host.themedText(tags,Surface.GREEN,Typeface.NORMAL);
+            form.addView(tags);
+        }
         int last=word.examples.length()-1;
         if(last>=0){
-            example(host,form,word,last);
+            example(host,form,word,last,open);
             if(last>0){
                 LinearLayout older=new LinearLayout(host);
                 older.setOrientation(LinearLayout.VERTICAL);
                 TextView toggle=action(host,R.string.dictionary_examples);
                 toggle.setOnClickListener(v->{
-                    if(older.getChildCount()==0)for(int i=last-1;i>=0;i--)example(host,older,word,i);
+                    if(older.getChildCount()==0)for(int i=last-1;i>=0;i--)example(host,older,word,i,open);
                     boolean expand=older.getVisibility()==View.GONE;
                     older.setVisibility(expand?View.VISIBLE:View.GONE);
                     toggle.setText(expand?R.string.dictionary_collapse:R.string.dictionary_examples);
@@ -521,14 +674,8 @@ final class Vocabulary {
                 form.addView(older);
             }
         }
-        AlertDialog.Builder builder=host.dialog().setView(scroll).setPositiveButton(R.string.save,null)
-            .setNegativeButton(R.string.cancel,null);
-        if(!quick)builder.setNeutralButton(R.string.text_selection_more,null);
-        AlertDialog dialog=builder.create();
         form.requestFocus();
         host.showBottomDialog(dialog);
-        java.util.function.BooleanSupplier dirty=()->!word.text.contentEquals(heading.getText())
-            ||!word.meaning.contentEquals(note.getText());
         host.protectEdits(dialog,dirty,true);
         Button save=dialog.getButton(AlertDialog.BUTTON_POSITIVE);
         Button cancel=dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
@@ -547,10 +694,19 @@ final class Vocabulary {
             more.setCompoundDrawablesRelativeWithIntrinsicBounds(icon,null,null,null);
             more.setOnClickListener(v->{
                 android.widget.PopupMenu menu=new android.widget.PopupMenu(host.menuContext(),v);
+                menu.getMenu().add(R.string.note_tags).setOnMenuItemClickListener(item->{
+                    LibraryNotes.editTags(host,word.labels,text->{
+                        if(setTags(Collections.singletonList(word),text,true)){
+                            CloudSyncJob.enqueue(host);
+                            dialog.dismiss();
+                        }else LibraryNotes.failed(host);
+                    });
+                    return true;
+                });
                 menu.getMenu().add(R.string.delete).setOnMenuItemClickListener(item->{
                     host.dialog().setMessage(host.getString(R.string.delete_custom_item,word.text))
                         .setNegativeButton(R.string.cancel,null)
-                        .setPositiveButton(R.string.delete,(d,i)->{delete(word);dialog.dismiss();}).show();
+                        .setPositiveButton(R.string.delete,(d,i)->{remove(host,Collections.singletonList(word),undo);dialog.dismiss();}).show();
                     return true;
                 });
                 menu.show();
@@ -586,6 +742,7 @@ final class Vocabulary {
     }
 
     private static final class DefinitionPanel {
+        private static final Handler main=new Handler(Looper.getMainLooper());
         final Surface host;
         final Word word;
         final LinearLayout info;

@@ -1,3 +1,4 @@
+import {parseTags,tagsOf} from './note-tags.js'
 import {transferSources,validateReadingBackup,writeChanges,readingBackupRevision} from './reading-backup.js'
 import {isJournalKey,validDay,mergeDay,privateSource} from './reading-journal.js'
 const pendingTime='tapex-cloud-time'
@@ -86,45 +87,100 @@ function update(value,rows,id,origin){
 // paths. Remove the same note from those aliases atomically, never another
 // member of a book archive or a different quote on the same page.
 export function removeLibraryNote(storage,listKey,note){
-    const prefix='bookmarks:position:'
-    if(!listKey.startsWith(prefix)||!note?.position)return false
-    const path=listKey.slice('bookmarks:'.length)
-    const digest=storage.getItem('reading-content:'+path)
-    const matches=[],changes=new Map()
+    return removeLibraryNotes(storage,[[listKey,note]])
+}
+
+export function removeLibraryNotes(storage,selection){
+    return !!editLibraryNotes(storage,selection)
+}
+
+// The receipt exists only in the open dialog. Preserve the exact rows (including
+// positions on alias paths), not a whole snapshot that could overwrite new notes.
+export function editLibraryNotes(storage,selection,tagText=null){
+    if(!selection.length)return false
+    const receipt=[],labels=tagText===null?null:parseTags(tagText)
+    if(labels&&!labels.length)return false
+    const prefix='bookmarks:position:',groups=new Map(),changes=new Map()
+    // Mirror readLibraryNotes: copies share notes, archive members do not.
+    const groupOf=key=>{
+        const digest=storage.getItem('reading-content:'+key.slice('bookmarks:'.length))
+        return digest?digest+key.slice(prefix.length+36):key
+    }
+    for(const [key,note] of selection){
+        if(!key.startsWith(prefix)||!note?.position)return false
+        const group=groupOf(key),id=noteKey(note)
+        if(!groups.has(group))groups.set(group,new Map())
+        const wanted=groups.get(group)
+        if(!wanted.has(id))wanted.set(id,{note,count:0,found:0})
+        wanted.get(id).count++
+    }
     for(let i=0;i<storage.length;i++){
         const key=storage.key(i)
         if(!key?.startsWith(prefix))continue
-        if(key!==listKey&&(!digest||key.slice(prefix.length+36)!==listKey.slice(prefix.length+36)
-            ||storage.getItem('reading-content:'+key.slice('bookmarks:'.length))!==digest))continue
+        const wanted=groups.get(groupOf(key))
+        if(!wanted)continue
         const rows=JSON.parse(storage.getItem(key))
         if(!Array.isArray(rows))return false
-        const at=rows.findIndex(row=>row?.position&&noteKey(row)===noteKey(note))
-        if(at<0)continue
-        const [removed]=rows.splice(at,1)
-        matches.push(removed)
+        const seen=new Map(),keep=[],removed=[]
+        for(const row of rows){
+            const item=row?.position&&wanted.get(noteKey(row))
+            const count=seen.get(item)||0
+            if(!item||count>=item.count){keep.push(row);continue}
+            // Reject stale selections before writing anything, even for an alias.
+            if(!['note','quote','color','tags'].every(k=>stringify(row[k])===stringify(item.note[k])))return false
+            if(labels)keep.push({...row,tags:tagsOf([...(row.tags??[]),...labels])})
+            else removed.push([keep.length+removed.length,row])
+            seen.set(item,count+1)
+            item.found=Math.max(item.found,count+1)
+        }
+        if(seen.size)changes.set(key,stringify(keep))
+        if(removed.length)receipt.push([key,groupOf(key),removed])
+    }
+    for(const group of groups.values())for(const item of group.values())if(item.found!==item.count)return false
+    if(labels){writeChanges(storage,changes);return true}
+    commitRemovals(storage,selection,false,changes)
+    return receipt
+}
+
+export function restoreLibraryNotes(storage,receipt){
+    const changes=new Map(),selection=[]
+    for(const [key,group,removed] of receipt){
+        const path=key.slice('bookmarks:'.length),digest=storage.getItem('reading-content:'+path)
+        if((digest?digest+path.slice('position:'.length+36):key)!==group)return false
+        const rows=JSON.parse(storage.getItem(key))
+        if(!Array.isArray(rows))return false
+        const existing=new Set(rows.map(noteKey))
+        for(const [index,note] of removed){
+            if(existing.has(noteKey(note)))return false
+            rows.splice(index,0,note)
+            selection.push([key,note])
+        }
         changes.set(key,stringify(rows))
     }
-    if(!matches.length||!matches.some(item=>['note','quote','color','tags'].every(k=>stringify(item[k])===stringify(note[k]))))return false
-    commitRemoval(storage,listKey,note,false,changes)
+    if(!selection.length)return false
+    commitRemovals(storage,selection,true,changes)
     return true
 }
 export function saveNoteRemoval(storage,listKey,notes,note,undo=false){
-    commitRemoval(storage,listKey,note,undo,new Map([[listKey,stringify(notes)]]))
+    commitRemovals(storage,[[listKey,note]],undo,new Map([[listKey,stringify(notes)]]))
 }
-function commitRemoval(storage,listKey,note,undo,changes){
-    const digest=storage.getItem('reading-content:'+listKey.slice('bookmarks:'.length))
-    if(digest&&hash.test(digest)){
-        const key=storage.getItem(cache)!==null?cache:paused
-        const doc=JSON.parse(storage.getItem(key))
+function commitRemovals(storage,selection,undo,changes){
+    const key=storage.getItem(cache)!==null?cache:paused
+    let doc,dirty=false
+    for(const [listKey,note] of selection){
+        const digest=storage.getItem('reading-content:'+listKey.slice('bookmarks:'.length))
+        if(!digest||!hash.test(digest))continue
+        if(doc===undefined)doc=JSON.parse(storage.getItem(key))
         const name=noteKey(note)
         const row=doc?.books?.[digest]?.[name]
         if(row&&(undo?row.value===null:row.value!==null)){
             const label=storage.getItem('tapex-sync-model')
             const origin=label?{label,device:doc.id.slice(-4),time:Date.now()}:null
             doc.books[digest][name]=update(undo?note:null,[row],doc.id,origin)
-            changes.set(key,stringify(doc))
+            dirty=true
         }
     }
+    if(dirty)changes.set(key,stringify(doc))
     writeChanges(storage,changes)
 }
 function mergeItem(local,remote,id,choices,conflicts,digest,name,origin){

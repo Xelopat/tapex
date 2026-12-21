@@ -4,8 +4,9 @@
 <script type="module">
     import {readingYears,transferSources,exportReadingBackup,importReadingBackup,readLibraryNotes,validateReadingBackup,readBinding,relinkReading,prepareMetadataEdit} from './reading-backup.js'
     if(location.search==='?notes'){
-        const {removeLibraryNote}=await import('./cloud-sync.js')
-        globalThis.removeLibraryNote=(...args)=>removeLibraryNote(localStorage,...args)
+        const {editLibraryNotes,restoreLibraryNotes}=await import('./cloud-sync.js')
+        globalThis.editLibraryNotes=(...args)=>editLibraryNotes(localStorage,...args)
+        globalThis.restoreLibraryNotes=receipt=>restoreLibraryNotes(localStorage,receipt)
     }
     if(location.search==='?sync'){
         const {sync}=await import('./cloud-sync.js')

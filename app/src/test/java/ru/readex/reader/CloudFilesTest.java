@@ -224,7 +224,10 @@ public class CloudFilesTest {
             cache.put("alice",hash,data);
             assertArrayEquals(data,new DriveCache(root,1024).get("alice",hash));
             assertNull(cache.get("bob",hash));
-            cache.put("alice",hash,new byte[]{1});
+            java.io.File[] snapshots=new java.io.File(root,"drive-snapshots").listFiles();
+            assertNotNull(snapshots);
+            assertEquals(1,snapshots.length);
+            java.nio.file.Files.write(snapshots[0].toPath(),new byte[]{1});
             assertNull(cache.get("alice",hash));
             cache.put("alice",hash,data);
             DriveCache.clear(root);

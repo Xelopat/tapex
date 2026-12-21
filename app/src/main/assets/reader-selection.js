@@ -316,7 +316,7 @@ export function selectionSpeed(y,top,bottom){
     return (y<(top+bottom)/2?-1:1)*proximity*(65+510*proximity)
 }
 
-export function createPassageSelection(root,stage,saveBookmark,visibilityChanged,enabled,prepareFlow){
+export function createPassageSelection(root,stage,saveBookmark,visibilityChanged,enabled,prepareFlow,sourceLocation){
     const handles=[...root.querySelectorAll('[data-selection-edge]')]
     const band=document.createElement('div')
     band.className='selection-band'
@@ -607,7 +607,15 @@ export function createPassageSelection(root,stage,saveBookmark,visibilityChanged
         if(event.target===root&&!suppressTap)dismiss()
     })
     globalThis.selectedPassage=()=>active&&plainText(active.range)
-    globalThis.dictionaryPassage=()=>active&&vocabularyPassage(active)
+    globalThis.dictionaryPassage=()=>{
+        if(!active)return
+        const passage=vocabularyPassage(active)
+        if(passage.sourceHash){
+            const source=sourceLocation?.()
+            if(source)passage.source=source
+        }
+        return passage
+    }
     globalThis.dismissPassage=dismiss
     globalThis.saveSelectedPassage=()=>!!active&&saveBookmark()&&dismiss()
     return {show,dismiss,extend,finishDrag,isActive:()=>!!active,enabled,rangeFor:doc=>active&&active.doc===doc?active.range:null}

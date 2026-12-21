@@ -449,10 +449,23 @@ final class LibraryCoverTile extends LinearLayout {
         }
     }
 
+    static final class MiniCover extends ImageView {
+        MiniCover(Surface host){
+            super(host);
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            setScaleType(ScaleType.FIT_XY);
+            setImageResource(R.drawable.cover_placeholder);
+            host.bindAppearance(this,a->{
+                setBackgroundColor(a.control);
+                setImageTintList(ColorStateList.valueOf(a.ink));
+            });
+        }
+    }
+
     static final class CoverStack extends ViewGroup {
         private final boolean small,diagonal;
         private final ImageView front,back;
-        private final CoverLabel fallback;
+        private final MiniCover fallback;
 
         CoverStack(Surface host){this(host,false);}
         CoverStack(Surface host,boolean small){this(host,small,false);}
@@ -471,9 +484,7 @@ final class LibraryCoverTile extends LinearLayout {
             };
             addCard(host,back);
             FrameLayout jacket=addCard(host,front);
-            fallback=new CoverLabel(host,small?8:9,small?11:15,4);
-            host.themedText(fallback,Surface.INK,Typeface.BOLD);
-            if(!small)fallback.setPadding(host.dp(6),0,host.dp(6),0);
+            fallback=new MiniCover(host);
             jacket.addView(fallback,new FrameLayout.LayoutParams(-1,-1));
         }
 
@@ -494,7 +505,6 @@ final class LibraryCoverTile extends LinearLayout {
         }
 
         void bind(List<Book> books,CoverLoader covers,CatalogRules rules){
-            fallback.bind(small?books.get(0).type():books.get(0).displayTitle());
             getChildAt(0).setVisibility(books.size()>1?VISIBLE:GONE);
             if(books.size()>1)covers.bind(back,books.get(1),rules);
             else{

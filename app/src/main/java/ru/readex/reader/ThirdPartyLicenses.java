@@ -24,6 +24,7 @@ final class ThirdPartyLicenses {
     static List<Entry> entries(Context context){
         List<Entry> entries=new ArrayList<>(Arrays.asList(
             new Entry(context.getString(R.string.app_name),"licenses/Pochitay-NOTICE.txt","licenses/Pochitay-GPL-3.0.txt"),
+            new Entry("Lucide","licenses/Lucide.txt"),
             new Entry("DjVu.js","licenses/DjVu.js-NOTICE.txt","vendor/djvu/LICENSE.md","vendor/djvu/GNU_GPL_v2"),
             new Entry("CHMLib","licenses/CHMLib-NOTICE.txt","licenses/CHMLib-LGPL-2.1.txt"),
             new Entry("foliate-js","vendor/fol/LICENSE"),

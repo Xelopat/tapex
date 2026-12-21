@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {linkReadingContent,readingBackupRevision} from '../../app/src/main/assets/reading-backup.js'
-import {sync,firstOpen,saveNoteRemoval} from '../../app/src/main/assets/cloud-sync.js'
+import {sync,firstOpen,saveNoteRemoval,removeLibraryNotes} from '../../app/src/main/assets/cloud-sync.js'
 import {ReadingJournal,privateSource} from '../../app/src/main/assets/reading-journal.js'
 
 class Storage extends Map {
@@ -40,6 +40,37 @@ function setup(){
  const A=exchange(s,a,[]).upload, B=exchange(t,b,[A]).upload
  return {s,t,A,B}
 }
+
+test('batch deletion survives an offline third copy with a different filename',()=>{
+ const first=store(), second=store(), third=store(other)
+ const thirdMarks='bookmarks:'+other
+ const docs=new Map()
+ function round(s,id){
+  const result=exchange(s,id,[...docs.values()])
+  assert.deepEqual(result.conflicts??[],[])
+  if(result.upload)docs.set(id,result.upload)
+  return result.upload
+ }
+ write(first,place(37))
+ write(first,[note(1),note(2),note(3)],marks)
+ round(first,a)
+ round(second,b)
+ round(third,c)
+ assert.equal(read(third,thirdMarks).length,3)
+ assert.equal(removeLibraryNotes(second,[[marks,note(1)],[marks,note(2)]]),true)
+ round(second,b)
+ round(first,a)
+ // The third copy still has the old list and creates a fourth note offline.
+ write(third,[...read(third,thirdMarks),note(4)],thirdMarks)
+ round(third,c)
+ const copies=[[first,a,marks],[second,b,marks],[third,c,thirdMarks]]
+ for(const [s,id] of copies)round(s,id)
+ for(const [s,id,key] of copies){
+  assert.equal(round(s,id),null)
+  assert.deepEqual(read(s,key).map(n=>n.noteId).sort(),['3','4'])
+  assert.equal(read(s,key.slice('bookmarks:'.length)).progress,37)
+ }
+})
 
 test('01 | A→B→A position + note, repeated 20 times without edits',()=>{
  const {s,t,A,B}=setup()
@@ -479,4 +510,33 @@ test('37 | stable bookmark order with reversed arrival and equal locations',()=>
  exchange(s,a,[B,A]);exchange(t,b,[A,B])
  assert.deepEqual(read(s,marks),read(t,marks))
  assert.deepEqual(read(t,marks).map(n=>n.noteId),['1','3','6'])
+})
+
+test('undo after another device has already applied a batch deletion restores tags and text',async()=>{
+ const {editLibraryNotes,restoreLibraryNotes}=await import('../../app/src/main/assets/cloud-sync.js')
+ const s=store(),t=store()
+ write(s,[note(1),note(2)],marks)
+ const first=exchange(s,a,[]).upload
+ const peer=exchange(t,b,[first]).upload
+ const receipt=editLibraryNotes(s,[[marks,note(1)],[marks,note(2)]])
+ const removed=exchange(s,a,[first,peer]).upload
+ const applied=exchange(t,b,[removed,peer]).upload
+ assert.deepEqual(read(t,marks),[])
+ assert.equal(restoreLibraryNotes(s,receipt),true)
+ const restored=exchange(s,a,[removed,applied]).upload
+ exchange(t,b,[restored,applied])
+ assert.deepEqual(read(t,marks).sort((a,b)=>a.noteId-b.noteId),[note(1),note(2)])
+})
+
+test('batch tag additions propagate and leave unselected notes unchanged',async()=>{
+ const {editLibraryNotes}=await import('../../app/src/main/assets/cloud-sync.js')
+ const s=store(),t=store()
+ write(s,[note(1),note(2),note(3)],marks)
+ const first=exchange(s,a,[]).upload
+ const peer=exchange(t,b,[first]).upload
+ assert.equal(editLibraryNotes(s,[[marks,note(1)],[marks,note(3)]],'Blue, Фэнтези'),true)
+ const updated=exchange(s,a,[first,peer]).upload
+ exchange(t,b,[updated,peer])
+ for(const n of read(t,marks))assert.deepEqual(n.tags,n.noteId==='2'?['blue']:['blue','Фэнтези'])
+ assert.equal(read(t,marks).length,3)
 })

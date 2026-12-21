@@ -44,11 +44,35 @@ final class VocabularyTransfer {
         JSONObject data=new JSONObject().put("word",word.text).put("time",word.time)
             .put("id",word.data.getString("id")).put("meaning",word.meaning).put("unified",true);
         copySource(data,word);
+        if(!word.labels.isEmpty())data.put("tags",new JSONArray(Vocabulary.tags(word.data).values()));
         if(word.data.has("translationLemma"))data.put("translationLemma",word.data.getString("translationLemma"));
         JSONArray examples=new JSONArray();
         Set<String> seen=new HashSet<>();
         appendExamples(examples,seen,word);
         return data.put("examples",examples);
+    }
+
+    // Links stay on the device. Match a retained example by both its title and
+    // its full text. Remote/imported records cannot supply a local reader target.
+    static JSONObject keepLocalLinks(JSONObject card,String saved)throws JSONException{
+        if(saved==null)return card;
+        JSONObject previous=new JSONObject(saved);
+        if(!previous.getString("id").equals(card.getString("id")))return card;
+        Map<List<String>,JSONObject> byText=new HashMap<>();
+        JSONArray before=previous.getJSONArray("examples"),after=card.getJSONArray("examples");
+        for(int i=0;i<before.length();i++){
+            JSONObject row=before.getJSONObject(i);
+            List<String> key=java.util.Arrays.asList(row.getString("book"),row.getString("example"));
+            byText.put(key,byText.containsKey(key)?null:row);
+        }
+        for(int i=0;i<after.length();i++){
+            JSONObject row=after.getJSONObject(i);
+            JSONObject local=byText.get(java.util.Arrays.asList(row.getString("book"),row.getString("example")));
+            if(local==null)continue;
+            if(local.has("sourceHash"))row.put("sourceHash",local.getString("sourceHash"));
+            if(local.has("source"))row.put("source",local.getJSONObject("source"));
+        }
+        return card;
     }
 
     private static void copySource(JSONObject data,Vocabulary.Word word) throws JSONException {
@@ -75,6 +99,10 @@ final class VocabularyTransfer {
                 !id.matches("[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")||card.getLong("time")<0||
                 !Boolean.TRUE.equals(card.get("unified")))throw new IOException("Invalid dictionary card");
         string(card,"meaning");
+        if(card.has("tags")){
+            JSONArray tags=card.getJSONArray("tags");
+            for(int i=0;i<tags.length();i++)if(!(tags.get(i) instanceof String))throw new IOException("Invalid tag");
+        }
         if(card.has("translationLemma"))string(card,"translationLemma");
         if(card.has("definition")){
             string(card,"definition");
@@ -143,9 +171,13 @@ final class VocabularyTransfer {
             boolean newTranslation=!merged.has("translationLemma")&&incoming.data.has("translationLemma");
             if(newTranslation)merged.put("translationLemma",incoming.data.getString("translationLemma"));
             if(newSource)copySource(merged,incoming);
-            if(newTranslation||newSource||all.length()!=local.examples.length()||!combined.equals(local.meaning)){
+            Map<String,String> labels=Vocabulary.tags(local.data);
+            int previous=labels.size();
+            Vocabulary.tags(incoming.data).forEach(labels::putIfAbsent);
+            if(labels.size()>previous)merged.put("tags",new JSONArray(labels.values()));
+            if(labels.size()>previous||newTranslation||newSource||all.length()!=local.examples.length()||!combined.equals(local.meaning)){
                 merged.put("meaning",combined).put("examples",all).put("time",Math.max(local.time,incoming.time));
-                changes.put(key,merged.toString());
+                changes.put(key,keepLocalLinks(merged,saved).toString());
                 updated++;
             }
         }

@@ -13,7 +13,7 @@ import {flowBreak,lineLayout,locateLinePage,drawFlowSheet,drawSeekPage,measureHi
 import {bindPageSwipe} from './page-swipe.js'
 import {adjacentPage,previewQueue,slidePage,coveredTurn} from './page-preview.js'
 import {defaults,appearanceCatalog,normalizeOptions,layoutSettings,readerCss,backgroundStyle,darkTheme} from './reader-appearance.js'
-import {searchBook} from './reader-search.js'
+import {searchBook,locateLibraryPhrase} from './reader-search.js'
 import {tapPageDirection,visibleLineAnchor,turnPastVisibleLine,fastScrollReturn,noteContainer,currentChapter,collectChapterTargets,addChapterStarts,chapterTimeline,chapterMarkRatios,chapterSegments} from './reader-navigation.js'
 import {bookmarkColor,bookmarkColors,defaultBookmarkColor,paintQuoteHighlights,quoteAtPoint} from './reader-highlights.js'
 import {createPassageSelection,watchSelection,signedQuote,quoteParts,quoteDrafts} from './reader-selection.js'
@@ -102,7 +102,10 @@ let newBookmarkColor=defaultBookmarkColor
 let speechPreparation,pendingSpeechPosition,applyingSpeechSession,liveSpeech,followingSpeech=false,speechPlaying=false
 let scrollLockedUntil=0
 const usePassageSelection=()=>!settings.systemSelection&&!bookFixed&&CSS.supports('clip-path','polygon(0 0,1px 0,0 1px)')&&!!document.caretRangeFromPoint
-const passageSelection=createPassageSelection($('passage-selection'),$('stage'),bookmarkSelectedText,syncDialogState,usePassageSelection,flowForSelection)
+const passageSelection=createPassageSelection($('passage-selection'),$('stage'),bookmarkSelectedText,syncDialogState,usePassageSelection,flowForSelection,()=>{
+    const position=controller?.selectedBookmark?.()?.position
+    if(position?.cfi)return {reader:id,entry:activeArchiveEntry,position}
+})
 
 function screenWords(){
     const range=located?.range
@@ -3437,8 +3440,8 @@ async function start(){
     elapsed=new ActiveReadingTime(stored(elapsedStorageKey,0),journal)
     if(entry)bookSpeedKey+=':'+entry
     bookReadingSpeeds=readingSpeedSamples(stored(bookSpeedKey,[]))
-    if(openingNote?.entry===(entry??'')&&openingNote.position){
-        const target=openingNote.position
+    const requested=openingNote?.entry===(entry??'')?openingNote:null
+    const goToRequested=target=>{
         const moved=['index','offset','cfi'].some(field=>position[field]!==target[field])
         if(moved&&settings.returnSeconds&&stored(key,null)&&!stored(returnKey(),null)){
             save(returnKey(),{...position,shownAt:Date.now()})
@@ -3446,6 +3449,8 @@ async function start(){
         position={...target,layout:position.layout??target.layout}
         inPages=position.layout==='pages'
     }
+    if(requested?.position)goToRequested(requested.position)
+    let missingPhrase=false
     if(imageTypes.has(openingType)){
         fixed=await imageBook(file,openingType,entry)
         if(!fixed.count)throw Error(t('no_file_pages'))
@@ -3469,6 +3474,13 @@ async function start(){
         }
         book??=await createBook()
         if(!book.sections?.length)throw Error(t('no_file_sections'))
+        if(requested?.search){
+            $('word-query').value=requested.search
+            $('word-submit').disabled=false
+            const target=await locateLibraryPhrase(book,requested.search,requested.section)
+            if(target)goToRequested(target)
+            else missingPhrase=true
+        }
         const parsedTitle=metadataText(book.metadata?.title)
         if(metadataEdited!=='1'&&electronicTypes.has(openingType)&&parsedTitle&&parsedTitle!==file?.name){
             heading(parsedTitle,metadataText(book.metadata?.author)||(entry?'':authorFromLibrary))
@@ -3510,6 +3522,12 @@ async function start(){
         observeCycle=readingCycles(wasRead==='1'||completedBefore==='1')
         trackCycle(false)
         if(preparedKey&&prepared&&!preparedHit)setTimeout(()=>savePreparedBook(preparedKey,prepared),0)
+    }
+    if(missingPhrase){
+        setControlsVisible(true)
+        togglePanel($('find'))
+        $('word-query').blur()
+        $('word-status').textContent=t('no_search_matches')
     }
     new ResizeObserver(scheduleViewportReflow).observe(stage)
 }

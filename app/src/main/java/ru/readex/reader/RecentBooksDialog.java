@@ -68,7 +68,7 @@ final class RecentBooksDialog extends Dialog {
             FrameLayout thumb=new FrameLayout(host);
             thumb.setBackground(round(theme.control,4));
             thumb.setClipToOutline(true);
-            thumb.addView(text(book.type(),11,theme.accent,true,1),new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
+            thumb.addView(new LibraryCoverTile.MiniCover(host),-1,-1);
             ImageView image=new ImageView(host);
             image.setBackgroundColor(theme.control);
             image.setScaleType(ImageView.ScaleType.FIT_CENTER);

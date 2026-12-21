@@ -87,10 +87,6 @@ final class LibraryShelves {
         while(replacements.hasNext())ranks.put(replacements.next(),i++);
         save();
     }
-    void automatic(String key){
-        if(!special(key))orders.remove(key);
-        save();
-    }
     JSONObject exportRanks(String id) throws JSONException{
         JSONObject result=new JSONObject();
         for(String key:orders.keySet()){

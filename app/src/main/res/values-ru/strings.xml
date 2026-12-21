@@ -13,7 +13,7 @@
     <string name="another_book">Ещё вариант</string>
     <string name="open_shelf">Открыть полку</string>
     <string name="arrange_shelf">Изменить порядок</string>
-    <string name="automatic_order">Сбросить порядок</string>
+    <string name="shelf_manual_order">Свой порядок</string>
     <string name="shelf_move_up">Переместить выше</string>
     <string name="shelf_move_down">Переместить ниже</string>
     <string name="favorites">Избранное</string>
@@ -183,8 +183,8 @@
     <string name="notes_no_results">Ничего не найдено</string>
     <string name="notes_export_title">Экспорт заметок</string>
     <string name="notes_selected">Выбрано %1$d из %2$d</string>
-    <string name="notes_export_saved">Заметки сохранены</string>
-    <string name="notes_export_failed">Не удалось сохранить заметки</string>
+    <string name="notes_export_saved">Файл сохранён</string>
+    <string name="notes_export_failed">Не удалось сохранить файл</string>
     <string name="notes_load_failed">Не удалось открыть заметки</string>
     <string name="notes_unknown_book">Неизвестная книга</string>
     <string name="notes_book_unavailable">Книга недоступна</string>
@@ -1031,7 +1031,8 @@
     <string name="library_order">Свой порядок в библиотеке</string>
     <string name="scan_format_help">Форматы и исключения действуют только на поиск. Любую поддерживаемую книгу можно открыть отдельно.</string>
     <string name="remove_library_note">Удалить эту запись из заметок?</string>
-    <string name="delete_swipe">Смахни запись влево, чтобы удалить.</string>
+    <string name="delete_swipe">Смахни запись влево, чтобы удалить. Чтобы выбрать несколько, удерживай первую и коснись остальных. В меню выделения можно добавить теги или сохранить записи в файл. После удаления внизу появится «Отменить».</string>
+    <string name="delete_selected_entries">Удалить выбранные записи (%1$d)?</string>
     <string name="dictionary_language">Язык перевода</string>
     <string name="dictionary_auto">Как на устройстве</string>
     <string name="help_library">Через «Добавить книги» открой файл, выбери папку или запусти поиск на устройстве. В настройках «Папки и поиск» можно исключить форматы и папки. Например, PDF можно открыть вручную даже при отключённом поиске PDF.</string>
@@ -1063,4 +1064,21 @@
     <string name="note_kind_comment">Заметка</string>
     <string name="help_card_pick">Выбери «Цитата картинкой» в меню выделения. Нажми на название под открыткой, пролистай ряд подборок вверху и коснись нужного фона внизу. На самой открытке листай фоны касанием слева или справа.</string>
     <string name="webview_data_unavailable">Чтобы работать с данными чтения, включи или обнови Android System WebView или Chrome. Затем повтори попытку.</string>
+    <string name="batch_tags">Добавить теги</string>
+    <string name="batch_export">Экспортировать</string>
+    <string name="batch_tags_hint">Теги через запятую</string>
+    <string name="collection_changed">Изменения не сохранены. Обнови список и повтори.</string>
+    <string name="collection_undo">Отменить</string>
+    <string name="collection_deleted">Удалено: %1$d</string>
+    <string name="example_save_first">Сначала сохрани изменения в карточке</string>
+    <string name="example_open">Открыть в книге</string>
+    <string name="word_sort_recent">Сначала новые</string>
+    <string name="word_sort_word">По слову</string>
+    <string name="word_sort_book">По книге</string>
+    <string name="text_search_books">В тексте книг</string>
+    <string name="text_search_title">«%1$s»</string>
+    <string name="text_search_pause">Пауза</string>
+    <string name="text_search_resume">Продолжить</string>
+    <string name="text_search_progress">Проверено %1$d из %2$d. Найдено %3$d</string>
+    <string name="text_search_skipped">Пропущено или не полностью проверено: %1$d</string>
 </resources>

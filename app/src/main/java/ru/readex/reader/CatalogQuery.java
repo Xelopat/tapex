@@ -84,25 +84,12 @@ final class CatalogQuery {
             for(String part:parts){
                 if(word.equals(part)){best=0;break;}
                 if(word.length()>=3&&part.startsWith(word))best=Math.min(best,2);
-                else if(word.length()>=5&&part.length()>=4&&oneEdit(word,part))best=Math.min(best,5);
+                else if(word.length()>=5&&part.length()>=4&&LibraryQuery.oneEdit(word,part,0,part.length()))best=Math.min(best,5);
             }
             if(best==UNRELATED)return UNRELATED;
             penalty+=best;
         }
         return 3+penalty;
-    }
-
-    // One insertion, deletion, substitution or adjacent transposition, without a distance matrix.
-    private static boolean oneEdit(String a,String b){
-        if(a.length()<b.length())return oneEdit(b,a);
-        if(a.length()-b.length()>1)return false;
-        int i=0;
-        while(i<b.length()&&a.charAt(i)==b.charAt(i))i++;
-        if(i==b.length())return true;
-        if(a.length()!=b.length())return a.regionMatches(i+1,b,i,b.length()-i);
-        if(a.regionMatches(i+1,b,i+1,b.length()-i-1))return true;
-        return i+1<b.length()&&a.charAt(i)==b.charAt(i+1)&&a.charAt(i+1)==b.charAt(i)
-            &&a.regionMatches(i+2,b,i+2,b.length()-i-2);
     }
 
     void order(Opds.Page page,boolean filter){

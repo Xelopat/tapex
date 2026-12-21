@@ -391,29 +391,46 @@ public final class ReadingSettingsActivity extends Surface {
         list.addView(scope,-1,-2);
     }
 
+    private void homeRow(int icon,int label,Runnable click){
+        homeRow(icon,label,null,true,click);
+    }
+
+    private void homeRow(int icon,int label,TextView summary,boolean chevron,Runnable click){
+        ImageView glyph=new ImageView(this);
+        glyph.setImageResource(icon);
+        glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        bindAppearance(glyph,a->glyph.setImageTintList(ColorStateList.valueOf(a.accent)));
+        LinearLayout row=makeSettingsRow(label,summary,null,chevron,click);
+        LinearLayout.LayoutParams slot=new LinearLayout.LayoutParams(dp(22),dp(22));
+        slot.setMarginEnd(dp(12));
+        row.addView(glyph,0,slot);
+        list.addView(row,new LinearLayout.LayoutParams(-1,-2));
+    }
+
     private void addSettingsHome(){
         section();
         heading(R.string.reader_appearance);
         if(typography&&styleKey!=null)addScope();
-        if(typography)navigationRow(R.string.reader_text_layout,null,()->enterSection(TEXT_TAB));
-        navigationRow(R.string.reader_colors,null,()->enterSection(BACKGROUND_TAB));
-        if(typography)navigationRow(Page.STYLES.title,null,()->openPage(Page.STYLES));
+        if(typography)homeRow(R.drawable.reading_type,R.string.reader_text_layout,()->enterSection(TEXT_TAB));
+        homeRow(R.drawable.reading_palette,R.string.reader_colors,()->enterSection(BACKGROUND_TAB));
+        if(typography)homeRow(R.drawable.reading_styles,Page.STYLES.title,()->openPage(Page.STYLES));
         divider(list);
         heading(R.string.controls);
-        navigationRow(R.string.reader_gestures,null,()->enterSection(CONTROLS_TAB));
-        displaySummary=pageRow(Page.DISPLAY);
-        if(typography)navigationRow(Page.SPEECH.title,null,()->openPage(Page.SPEECH));
+        homeRow(R.drawable.reading_pointer,R.string.reader_gestures,()->enterSection(CONTROLS_TAB));
+        displaySummary=text("",13,MUTED);
+        homeRow(R.drawable.reading_smartphone,Page.DISPLAY.title,displaySummary,true,()->openPage(Page.DISPLAY));
+        if(typography)homeRow(R.drawable.reading_speech,Page.SPEECH.title,()->openPage(Page.SPEECH));
         divider(list);
         boolean insideBook=getIntent().hasExtra(LibraryTransferActivity.BOOK)&&getIntent().getStringExtra(LibraryTransferActivity.BOOK)!=null;
-        navigationRow(insideBook?R.string.transfer_book_title:R.string.transfer_sync_title,null,()->{
+        homeRow(R.drawable.library_transfer,insideBook?R.string.transfer_book_title:R.string.transfer_sync_title,()->{
             persistOptions();
             startActivityForResult(new Intent(this,LibraryTransferActivity.class)
                 .putExtra(LibraryTransferActivity.BOOK,getIntent().getStringExtra(LibraryTransferActivity.BOOK))
                 .putExtra(LibraryTransferActivity.TITLE,getIntent().getStringExtra(LibraryTransferActivity.TITLE))
                 .putExtra(LibraryTransferActivity.ENTRY,getIntent().getStringExtra(LibraryTransferActivity.ENTRY)),LibraryTransferActivity.RESULT_TRANSFER);
         });
-        navigationRow(R.string.reading_profile_settings,null,this::confirmReset);
-        navigationRow(Page.HELP.title,null,()->openPage(Page.HELP));
+        homeRow(R.drawable.reading_reset,R.string.reading_profile_settings,null,false,this::confirmReset);
+        homeRow(R.drawable.reading_circle_help,Page.HELP.title,()->openPage(Page.HELP));
         refreshSummaries();
     }
 

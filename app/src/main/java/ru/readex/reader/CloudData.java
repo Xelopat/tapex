@@ -279,8 +279,10 @@ final class CloudData {
                     JSONObject value=items.getJSONObject(key).optJSONObject("value");
                     if(value==null)cards.remove(key);
                     else{
-                        String portable=VocabularyTransfer.portable(VocabularyTransfer.read(value)).toString();
-                        if(!sameValue(value,portableWords.opt(key)))cards.putString(key,portable);
+                        if(!sameValue(value,portableWords.opt(key))){
+                            JSONObject portable=VocabularyTransfer.portable(VocabularyTransfer.read(value));
+                            cards.putString(key,VocabularyTransfer.keepLocalLinks(portable,(String)words.get(key)).toString());
+                        }
                     }
                 }
             }else if(kind.equals(SHELVES)){

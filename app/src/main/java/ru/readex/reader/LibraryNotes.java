@@ -135,7 +135,7 @@ final class LibraryNotes {
         return result;
     }
 
-    static void show(Surface host,Consumer<Consumer<List<Entry>>> load,Consumer<Entry> opener,BiConsumer<List<Entry>,Boolean> export){
+    static void show(LibraryActivity host,Consumer<Consumer<List<Entry>>> load,Consumer<Entry> opener,BiConsumer<List<Entry>,Boolean> export){
         LinearLayout content=new LinearLayout(host);
         content.setOrientation(LinearLayout.VERTICAL);
         LinearLayout tabs=new LinearLayout(host);
@@ -146,16 +146,19 @@ final class LibraryNotes {
         int height=Math.max(180,Math.min(450,host.getResources().getConfiguration().screenHeightDp-210));
         content.addView(form,new LinearLayout.LayoutParams(-1,host.dp(height),1));
         AlertDialog dialog=host.dialog().setView(content).create();
-        View words=Vocabulary.list(host,dialog);
+        SwipeList.SelectionBar bar=new SwipeList.SelectionBar(host,content,tabs,dialog);
+        Undo undo=new Undo(host);
+        Vocabulary.Panel dictionaryPanel=Vocabulary.list(host,dialog,bar,undo);
+        View words=dictionaryPanel.view;
         content.addView(words,new LinearLayout.LayoutParams(-1,host.dp(height),1));
         words.setVisibility(View.GONE);
         form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(host.dp(18),0,host.dp(18),0);
         EditText search=new EditText(host);
         View tools=Vocabulary.searchBar(host,form,search,R.string.notes_search);
         tools.setVisibility(View.GONE);
         LinearLayout searchRow=new LinearLayout(host);
         searchRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        searchRow.setPadding(host.dp(18),0,host.dp(18),0);
         form.addView(searchRow);
         Map<String,String> groups=new LinkedHashMap<>();
         TextView bookButton=Vocabulary.action(host,R.string.notes_all_books);
@@ -181,7 +184,7 @@ final class LibraryNotes {
         searchRow.addView(tagButton,new LinearLayout.LayoutParams(-2,-2));
         FrameLayout results=new FrameLayout(host);
         form.addView(results,new LinearLayout.LayoutParams(-1,0,1));
-        SwipeList list=new SwipeList(host);
+        SwipeList<Entry> list=new SwipeList<>(host,bar);
         results.addView(list,new FrameLayout.LayoutParams(-1,-1));
         TextView empty=new TextView(host);
         empty.setGravity(android.view.Gravity.CENTER);
@@ -235,10 +238,6 @@ final class LibraryNotes {
         });
         form.setFocusableInTouchMode(true);
         form.requestFocus();
-        list.setOnItemClickListener((parent,row,index,id)->{
-            Entry note=adapter.getItem(index);
-            if(note.book!=null){dialog.dismiss();opener.accept(note);}
-        });
         android.widget.ImageButton more=new android.widget.ImageButton(host,null,android.R.attr.borderlessButtonStyle);
         more.setImageResource(R.drawable.library_more);
         more.setContentDescription(host.getString(R.string.text_selection_more));
@@ -249,6 +248,7 @@ final class LibraryNotes {
         done.setPaddingRelative(host.dp(16),host.dp(6),host.dp(18),host.dp(6));
         LinearLayout bottom=new LinearLayout(host);
         bottom.setGravity(android.view.Gravity.END);
+        bottom.addView(undo.row,new LinearLayout.LayoutParams(0,-2,1));
         bottom.addView(done);
         content.addView(bottom);
         dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
@@ -256,6 +256,63 @@ final class LibraryNotes {
         int[] titles={R.string.library_notes,R.string.dictionary};
         android.content.SharedPreferences prefs=host.getSharedPreferences("collection-view",0);
         boolean[] requested={false};
+        int[] revision={0};
+        Runnable refresh=()->{
+            int request=++revision[0];
+            load.accept(notes->{
+                if(request!=revision[0]||!content.isAttachedToWindow())return;
+                entries.clear();
+                entries.addAll(notes);
+                tags.clear();
+                groups.clear();
+                for(Entry item:entries){
+                    item.tags.forEach(tags::putIfAbsent);
+                    groups.putIfAbsent(item.group,item.bookLabel());
+                }
+                if(!groups.containsKey(adapter.group))adapter.group="";
+                if(!tags.containsKey(adapter.tag))adapter.tag="";
+                bookButton.setText(groups.size()==1?groups.values().iterator().next():
+                    groups.getOrDefault(adapter.group,host.getString(R.string.notes_all_books)));
+                bookButton.setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,groups.size()>1?arrow:null,null);
+                bookButton.setClickable(groups.size()>1);
+                bookButton.setFocusable(groups.size()>1);
+                bookButton.setMaxLines(2);
+                bookButton.setHorizontallyScrolling(false);
+                tagButton.setText(adapter.tag.isEmpty()?host.getString(R.string.note_tags_button):
+                    host.getString(R.string.tag_remove,tags.get(adapter.tag)));
+                tagButton.setVisibility(tags.isEmpty()?View.GONE:View.VISIBLE);
+                bookButton.setVisibility(groups.isEmpty()?View.GONE:View.VISIBLE);
+                tools.setVisibility(entries.isEmpty()?View.GONE:View.VISIBLE);
+                adapter.filter(search.getText().toString());
+            });
+        };
+        BiConsumer<List<Entry>,String> edit=(selected,labels)->{
+            list.setEnabled(false);
+            list.finishSelection();
+            ReadingBackup.editNotes(host.getApplicationContext(),selected,labels,result->{
+                boolean saved=labels==null?result!=null&&result.startsWith("["):"true".equals(result);
+                if(saved)CloudSyncJob.enqueue(host.getApplicationContext());
+                if(host.isDestroyed()||!content.isAttachedToWindow())return;
+                list.setEnabled(true);
+                if(!saved){failed(host);refresh.run();return;}
+                if(labels==null)undo.offer(selected.size(),()->{
+                    list.finishSelection();
+                    list.setEnabled(false);
+                    ReadingBackup.restoreNotes(host.getApplicationContext(),result,restored->{
+                        boolean ok="true".equals(restored);
+                        if(ok)CloudSyncJob.enqueue(host.getApplicationContext());
+                        if(host.isDestroyed()||!content.isAttachedToWindow())return;
+                        list.setEnabled(true);
+                        if(!ok)failed(host);
+                        refresh.run();
+                    });
+                });
+                refresh.run();
+            });
+        };
+        list.extraActions(selected->askTags(host,text->edit.accept(selected,text)),
+            selected->askFormat(host,markdown->export.accept(selected,markdown)));
+
         Consumer<Boolean> select=dictionary->{
             form.setVisibility(dictionary?View.GONE:View.VISIBLE);
             words.setVisibility(dictionary?View.VISIBLE:View.GONE);
@@ -273,28 +330,7 @@ final class LibraryNotes {
             if(!dictionary&&!requested[0]){
                 requested[0]=true;
                 empty.setText(R.string.notes_empty);
-                load.accept(notes->{
-                    if(!dialog.isShowing())return;
-                    entries.addAll(notes);
-                    tools.setVisibility(entries.isEmpty()?View.GONE:View.VISIBLE);
-                    for(Entry item:notes){
-                        item.tags.forEach(tags::putIfAbsent);
-                        groups.putIfAbsent(item.group,item.bookLabel());
-                    }
-                    if(groups.size()==1){
-                        bookButton.setText(groups.values().iterator().next());
-                        bookButton.setCompoundDrawablesRelative(null,null,null,null);
-                        bookButton.setOnClickListener(null);
-                        bookButton.setClickable(false);
-                        bookButton.setFocusable(false);
-                        bookButton.setBackground(null);
-                    }
-                    bookButton.setMaxLines(2);
-                    bookButton.setHorizontallyScrolling(false);
-                    bookButton.setVisibility(groups.isEmpty()?View.GONE:View.VISIBLE);
-                    tagButton.setVisibility(tags.isEmpty()?View.GONE:View.VISIBLE);
-                    adapter.filter(search.getText().toString());
-                });
+                refresh.run();
             }
         };
         for(int title:titles){
@@ -319,6 +355,7 @@ final class LibraryNotes {
         more.setOnClickListener(v->{
             android.widget.PopupMenu menu=new android.widget.PopupMenu(host.menuContext(),more);
             if(words.getVisibility()==View.VISIBLE){
+                menu.getMenu().add(R.string.sort).setOnMenuItemClickListener(i->{dictionaryPanel.chooseSort.run();return true;});
                 menu.getMenu().add(R.string.offline_packs_short).setOnMenuItemClickListener(i->{DictionaryPacks.show(host);return true;});
                 menu.getMenu().add(R.string.dictionary_language).setOnMenuItemClickListener(i->{Vocabulary.chooseLanguage(host);return true;});
             }else{
@@ -332,42 +369,89 @@ final class LibraryNotes {
             });
             menu.show();
         });
-        list.onRemove(index->{
-            Entry note=adapter.getItem(index);
-            host.dialog().setTitle(R.string.remove_library_note)
-                .setMessage(note.caption(host)+"\n"+note.bookLabel())
+        list.actions(adapter::getItem,note->{
+            if(note.book!=null){dialog.dismiss();opener.accept(note);}
+        },selected->{
+            Entry first=selected.get(0);
+            AlertDialog.Builder confirm=host.dialog();
+            if(selected.size()==1)confirm.setTitle(R.string.remove_library_note)
+                .setMessage(first.caption(host)+"\n"+first.bookLabel());
+            else confirm.setMessage(host.getString(R.string.delete_selected_entries,selected.size()));
+            confirm
                 .setNegativeButton(R.string.cancel,null)
-                .setPositiveButton(R.string.delete,(d,i)->{
-                    list.setEnabled(false);
-                    ReadingBackup.removeNote(host.getApplicationContext(),note,result->{
-                        boolean saved="true".equals(result);
-                        if(saved)CloudSyncJob.enqueue(host.getApplicationContext());
-                        if(host.isDestroyed()||!dialog.isShowing())return;
-                        list.setEnabled(true);
-                        if(!saved){
-                            android.widget.Toast.makeText(host,R.string.delete_custom_item_failed,android.widget.Toast.LENGTH_SHORT).show();
-                            return;
-                        }
-                        entries.remove(note);
-                        tags.clear();groups.clear();
-                        for(Entry item:entries){
-                            item.tags.forEach(tags::putIfAbsent);
-                            groups.putIfAbsent(item.group,item.bookLabel());
-                        }
-                        if(!groups.containsKey(adapter.group)){
-                            adapter.group="";
-                            bookButton.setText(groups.size()==1?groups.values().iterator().next():host.getString(R.string.notes_all_books));
-                        }
-                        if(!tags.containsKey(adapter.tag)){
-                            adapter.tag="";
-                            tagButton.setText(R.string.note_tags_button);
-                        }
-                        tagButton.setVisibility(tags.isEmpty()?View.GONE:View.VISIBLE);
-                        bookButton.setVisibility(groups.isEmpty()?View.GONE:View.VISIBLE);
-                        tools.setVisibility(entries.isEmpty()?View.GONE:View.VISIBLE);
-                        adapter.filter(search.getText().toString());
-                    });
-                }).show();
+                .setPositiveButton(R.string.delete,(d,i)->edit.accept(selected,null)).show();
+        });
+    }
+
+    static void failed(Surface host){
+        android.widget.Toast.makeText(host,R.string.collection_changed,android.widget.Toast.LENGTH_LONG).show();
+    }
+
+    static final class Undo {
+        final LinearLayout row;
+        private final Surface host;
+        private final TextView message;
+        private final Button undo;
+        private final Runnable clear=()->hide();
+        Undo(Surface host){
+            this.host=host;
+            row=new LinearLayout(host);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setPaddingRelative(host.dp(16),0,0,0);
+            message=new TextView(host);
+            message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            host.themedText(message,Surface.INK,Typeface.NORMAL);
+            row.addView(message,new LinearLayout.LayoutParams(0,-2,1));
+            undo=footerButton(host,R.string.collection_undo);
+            row.addView(undo);
+            hide();
+        }
+        void hide(){
+            row.removeCallbacks(clear);
+            row.setVisibility(View.GONE);
+            undo.setOnClickListener(null);
+        }
+        void offer(int count,Runnable restore){
+            hide();
+            message.setText(host.getString(R.string.collection_deleted,count));
+            row.setVisibility(View.VISIBLE);
+            undo.setOnClickListener(v->{hide();restore.run();});
+            int timeout=7000;
+            if(android.os.Build.VERSION.SDK_INT>=29){
+                android.view.accessibility.AccessibilityManager manager=host.getSystemService(android.view.accessibility.AccessibilityManager.class);
+                if(manager!=null)timeout=manager.getRecommendedTimeoutMillis(timeout,
+                    android.view.accessibility.AccessibilityManager.FLAG_CONTENT_TEXT|
+                    android.view.accessibility.AccessibilityManager.FLAG_CONTENT_CONTROLS);
+            }
+            row.postDelayed(clear,timeout);
+        }
+    }
+
+    static void askFormat(Surface host,Consumer<Boolean> export){
+        String[] formats={host.getString(R.string.format_markdown),host.getString(R.string.format_txt)};
+        host.dialog().setTitle(R.string.batch_export).setItems(formats,(d,i)->export.accept(i==0))
+            .setNegativeButton(R.string.cancel,null).show();
+    }
+
+    static void askTags(Surface host,Consumer<String> apply){
+        editTags(host,null,apply);
+    }
+    static void editTags(Surface host,String current,Consumer<String> apply){
+        EditText input=new EditText(host);
+        if(current!=null)input.setText(current);
+        input.setHint(R.string.batch_tags_hint);
+        input.setSingleLine();
+        host.themedText(input,Surface.INK,Typeface.NORMAL);
+        FrameLayout form=new FrameLayout(host);
+        form.setPadding(host.dp(20),host.dp(8),host.dp(20),0);
+        form.addView(input);
+        AlertDialog dialog=host.dialog().setTitle(current==null?R.string.batch_tags:R.string.note_tags).setView(form)
+            .setNegativeButton(R.string.cancel,null).setPositiveButton(R.string.save,null).show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String tags=input.getText().toString();
+            if(current==null&&tags.matches("[\\s,;#]*")){input.setError(host.getString(R.string.batch_tags_hint));return;}
+            dialog.dismiss();
+            apply.accept(tags);
         });
     }
 
@@ -539,8 +623,6 @@ final class LibraryNotes {
         @Override public int getCount(){return visible.size();}
         @Override public Entry getItem(int position){return visible.get(position);}
         @Override public long getItemId(int position){return position;}
-        @Override public boolean areAllItemsEnabled(){return false;}
-        @Override public boolean isEnabled(int position){return getItem(position).book!=null;}
         @Override public View getView(int index,View converted,ViewGroup parent){
             Row row=converted instanceof Row?(Row)converted:new Row(host);
             row.bind(getItem(index),singleBook||!group.isEmpty());
@@ -555,7 +637,7 @@ final class LibraryNotes {
 
         Row(Surface host){
             super(host);
-            setPadding(0,host.dp(8),0,host.dp(8));
+            setPadding(host.dp(18),host.dp(8),host.dp(18),host.dp(8));
             ink=host.appearance.ink;
             marker=new android.widget.ImageView(host);
             LinearLayout.LayoutParams mark=new LinearLayout.LayoutParams(host.dp(22),host.dp(22));
@@ -645,7 +727,7 @@ final class LibraryNotes {
         return text.toString();
     }
 
-    private static String escape(String text){
+    static String escape(String text){
         String input=text.replace("\r\n","\n").replace('\r','\n');
         StringBuilder plain=new StringBuilder(input.length());
         for(int i=0;i<input.length();i++){

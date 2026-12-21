@@ -61,7 +61,7 @@ android {
 // Development builds follow their own release train.
 androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
-        variant.outputs.each { it.versionName.set("0.18.200") }
+        variant.outputs.each { it.versionName.set("0.18.207") }
     }
 }
 

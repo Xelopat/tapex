@@ -58,9 +58,16 @@ final class ReadingBackup extends WebViewClient {
         new ReadingBackup(context,"globalThis.exportReadingBackup()",complete);
     }
 
-    static void removeNote(Context context,LibraryNotes.Entry note,ValueCallback<String> complete){
-        new ReadingBackup(context,"globalThis.removeLibraryNote("+JSONObject.quote(note.group)+
-            ",JSON.parse("+JSONObject.quote(note.record.toString())+"))",complete,"?notes",()->true);
+    static void editNotes(Context context,List<LibraryNotes.Entry> notes,String tags,ValueCallback<String> complete){
+        org.json.JSONArray selected=new org.json.JSONArray();
+        for(LibraryNotes.Entry note:notes)selected.put(new org.json.JSONArray().put(note.group).put(note.record));
+        new ReadingBackup(context,"globalThis.editLibraryNotes(JSON.parse("+
+            JSONObject.quote(selected.toString())+"),"+(tags==null?"null":JSONObject.quote(tags))+")",complete,"?notes",()->true);
+    }
+
+    static void restoreNotes(Context context,String receipt,ValueCallback<String> complete){
+        new ReadingBackup(context,"globalThis.restoreLibraryNotes(JSON.parse("+
+            JSONObject.quote(receipt)+"))",complete,"?notes",()->true);
     }
 
     static void readNotes(Context context,ValueCallback<String> complete){

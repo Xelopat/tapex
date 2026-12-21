@@ -56,7 +56,8 @@ final class SmartShelves {
         final StatusFilter status;
         final int days;
         final boolean pinned;
-        private final String[] terms,authors,seriesWords;
+        private final LibraryQuery terms;
+        private final String[] authors,seriesWords;
 
         Rule(String key,String name,String query,StatusFilter status,String author,String series,
              String format,String folder,int days,boolean pinned){
@@ -70,7 +71,7 @@ final class SmartShelves {
             this.folder=folder;
             this.days=days;
             this.pinned=pinned;
-            terms=words(this.query);
+            terms=new LibraryQuery(this.query);
             authors=words(this.author);
             seriesWords=words(this.series);
         }
@@ -101,7 +102,7 @@ final class SmartShelves {
             return (this.format.isEmpty()||this.format.equals(format))&&route.startsWith(folder)
                 &&(authors.length==0||contains(CatalogRules.normalize(author),authors))
                 &&(seriesWords.length==0||contains(CatalogRules.normalize(series),seriesWords))
-                &&contains(search,terms);
+                &&terms.rank(search)!=LibraryQuery.NONE;
         }
         // Progress and first discovery refer to the displayed row of copies. All
         // physical criteria must hold on the same file, including its folder.
@@ -111,7 +112,7 @@ final class SmartShelves {
         boolean includes(Context host,List<Book> files,LibraryFolders folders,Map<String,List<String>> groups){
             for(Book file:files){
                 String search="";
-                if(terms.length!=0){
+                if(!query.isEmpty()){
                     search=file.searchText(host);
                     List<String> names=groups.get(file.identity);
                     if(names!=null)search+=" "+CatalogRules.normalize(String.join(" ",names));

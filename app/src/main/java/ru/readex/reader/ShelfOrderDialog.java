@@ -42,7 +42,7 @@ final class ShelfOrderDialog extends ListView {
     static void edit(Surface host,List<Item> books,CoverLoader covers,CatalogRules rules,String focusId,Consumer<List<Item>> save){
         ShelfOrderDialog editor=new ShelfOrderDialog(host,books,covers,rules);
         host.dialog().setTitle(R.string.arrange_shelf).setView(editor)
-            .setPositiveButton(R.string.save,(d,w)->{if(!editor.books.equals(books))save.accept(editor.books);})
+            .setPositiveButton(R.string.save,(d,w)->save.accept(editor.books))
             .setNegativeButton(R.string.cancel,null).show();
         if(focusId!=null)for(int i=0;i<books.size();i++){
             if(!focusId.equals(books.get(i).key))continue;
