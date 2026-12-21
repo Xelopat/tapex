@@ -9,6 +9,23 @@
   <title>Tapex Reader — читалка для Android</title>
   <link rel="canonical" href="https://tapex-reader.ru/">
   <link rel="icon" type="image/png" href="./icon.png">
+  <script>
+    const url = new URL(location.href);
+    const requestedLanguage = url.searchParams.get('lang');
+    let language;
+    try { language = localStorage.getItem('tapex-language'); } catch {}
+    if (requestedLanguage === 'en' || requestedLanguage === 'ru') language = requestedLanguage;
+    if (language !== 'ru' && language !== 'en') {
+      language = /^ru(?:-|$)/i.test(navigator.language) ? 'ru' : 'en';
+    }
+    const english = language === 'en';
+    const tr = (ru, en) => english ? en : ru;
+    document.documentElement.lang = language;
+    if (english) {
+      document.title = 'Tapex Reader — ebook reader for Android';
+      document.querySelector('meta[name=description]').content = 'Read ebooks, comics and documents on Android, listen aloud, save quotes and sync your library with Google Drive.';
+    }
+  </script>
   <style>
     :root {
       --paper:#fcf7e9; --ink:#303550; --muted:#415d72; --rust:#a43f20;
@@ -42,8 +59,15 @@
     .launch { flex-wrap:wrap; gap:12px 22px; color:var(--rust); font-size:clamp(15px,1.55vw,19px) }
     .primary { background:var(--ink); color:var(--paper); padding:14px 32px; font-weight:600; border-radius:14px }
     .primary:hover { color:white; background:var(--muted) }
-    .support-link { display:inline-flex; align-items:center; gap:8px; text-decoration:none; min-height:44px }
-    .support-link:hover { text-decoration:underline }
+    .support-link { display:inline-flex; align-items:center; justify-content:center; gap:10px; min-height:56px; padding:15px 28px; background:#b53730; color:white; font-size:19px }
+    .support-link:hover { background:#912a24 }
+    .support-link svg { flex:none }
+    .ways:not(.cloudtips) { grid-template-columns:repeat(2,minmax(0,1fr)); max-width:460px }
+    #language { color:var(--rust); font-weight:600; min-width:44px; min-height:44px; display:inline-grid; place-content:center; margin-left:auto }
+    @media (max-width:760px) {
+      header { flex-wrap:wrap; gap:8px }
+      nav { order:3; width:100%; justify-content:space-between; gap:8px }
+    }
     #benefits { margin:clamp(36px,6vw,72px) 0 }
     #benefits dl { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:26px 6%; margin:28px 0 0 }
     #benefits dl div { border-top:1px solid var(--line) }
@@ -51,7 +75,24 @@
     #support { margin-bottom:40px; padding:clamp(22px,4vw,44px); border-radius:20px; background:#f4ead4 }
     #support p { max-width:63ch; color:var(--muted) }
     #support .launch { margin-top:22px; font-size:17px }
-    #support .primary { text-decoration:none }
+    #support .launch button { min-height:44px; text-align:left }
+    #support .launch button:hover { text-decoration:underline }
+    .ways { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; max-width:680px; margin-top:24px }
+    .ways a,.ways button { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:14px 18px; background:var(--paper); color:var(--ink); font-weight:600; border-radius:12px; text-decoration:none }
+    .ways a:hover,.ways button:hover,.ways button[aria-expanded=true] { color:var(--rust); box-shadow:inset 0 0 0 1px currentColor }
+    .ways svg { width:20px; height:20px; color:var(--rust); flex:none }
+    .ways button[aria-expanded=true] svg { transform:rotate(180deg) }
+    .ways [hidden] { display:none }
+    #wallet { max-width:680px; padding:16px 18px; border-left:3px solid var(--rust); margin-top:14px; background:var(--paper); border-radius:0 12px 12px 0 }
+    #wallet p { margin:0; font-size:16px }
+    #wallet code { display:block; font-size:16px; overflow-wrap:anywhere; user-select:all; margin-top:6px; direction:ltr }
+    #wallet button { color:var(--rust); font-weight:600; min-height:44px; margin:4px 14px -6px 0 }
+    #wallet button:hover { text-decoration:underline }
+    #wallet [role=status] { font-size:15px; color:var(--muted) }
+    @media (max-width:620px) {
+      .ways,.ways:not(.cloudtips) { grid-template-columns:1fr; gap:8px }
+      #support .launch { gap:0 16px; margin-top:14px }
+    }
     #support [role=status]:empty { margin:0 }
     @media (max-width:680px) { #benefits dl { grid-template-columns:1fr; gap:18px } }
     #screens { margin:30px 0 0 }
@@ -67,6 +108,16 @@
     #guide summary::after { content:""; width:9px; height:9px; flex:none; margin-right:6px; border:solid var(--rust); border-width:0 2px 2px 0; transform:rotate(45deg) }
     #guide details[open] summary::after { transform:rotate(225deg) }
     #guide p { max-width:74ch; margin:0 0 16px; color:var(--muted) }
+    .ways img { margin-right:4px; border-radius:7px }
+    .ways svg { margin-left:auto }
+    .sync-steps { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(12px,3vw,32px); max-width:790px; margin:24px 0 }
+    .sync-steps a { display:flex; flex-direction:column; gap:14px; align-items:center; font-size:16px; text-decoration:none; color:var(--ink); cursor:zoom-in }
+    .sync-steps img { width:100%; max-width:190px; height:auto; border-radius:14px; border:1px solid var(--line) }
+    @media (max-width:570px) {
+      .sync-steps { grid-template-columns:1fr }
+      .sync-steps a { flex-direction:row; gap:20px }
+      .sync-steps img { width:30%; flex:none; border-radius:8px }
+    }
     #guide p:last-child { padding-bottom:10px }
     .example { display:grid; grid-template-columns:1fr clamp(120px,11vw,138px); gap:clamp(16px,5vw,70px); margin:0 0 24px }
     .example > a { color:var(--muted); font-size:14px; text-align:center; text-decoration:none }
@@ -85,7 +136,13 @@
     #feedback h2 { font-size:32px }
     #feedback textarea { font:inherit; width:100%; min-height:112px; resize:vertical; margin:5px 0 12px; padding:10px; border-radius:8px; border:1px solid var(--line); background:#fffaf0; color:inherit }
     #feedback label { display:block }
-    #feedback input { width:18px; height:18px; vertical-align:middle; accent-color:var(--ink) }
+    #stars { border:0; margin:8px 0 12px; padding:0; display:flex; min-width:0 }
+    #stars label { position:relative; cursor:pointer; color:#897f70; font:32px/46px sans-serif; text-align:center; width:48px }
+    #stars input { position:absolute; inset:0; opacity:0; margin:0; cursor:pointer }
+    #stars label:focus-within { outline:2px solid var(--ink); border-radius:8px }
+    #stars label:has(input:checked),#stars label:has(~ label input:checked) { color:var(--rust) }
+    #stars label:not(:has(input:checked),:has(~ label input:checked)) span { font-size:0 }
+    #stars label:not(:has(input:checked),:has(~ label input:checked)) span::after { content:"☆"; font-size:32px }
     #feedback button:disabled { opacity:.55; cursor:default }
     #feedback button:disabled:hover { background:var(--ink) }
     #feedback p { font-size:15px; color:var(--muted) }
@@ -113,6 +170,7 @@
       nav { flex-wrap:wrap; width:100%; justify-content:space-between; column-gap:8px; row-gap:6px }
       nav a,nav button { padding:9px 0 }
       .hero { display:flex; flex-direction:column; gap:26px }
+      .hero .support-link { width:100% }
       .hero h1 { font-size:clamp(42px,12vw,66px) }
       .editions { width:min(94%,360px) }
       .shots { font-size:14px; gap:20px 14px }
@@ -150,156 +208,243 @@
 </head>
 <body>
   <header>
-    <a class="brand" href="./" aria-label="Tapex Reader, главная"><img src="./icon.png" alt="" width="44" height="44">Tapex Reader</a>
-    <nav aria-label="Навигация">
-      <button type="button" aria-haspopup="dialog" aria-controls="formats">Форматы</button>
-      <a href="#guide">Инструкция</a>
-      <button id="review-open" type="button" aria-controls="feedback" aria-haspopup="dialog">Написать нам</button>
+    <a class="brand" href="./" aria-label="Tapex Reader, главная" data-en-aria-label="Tapex Reader home"><img src="./icon.png" alt="" width="44" height="44">Tapex Reader</a>
+    <nav aria-label="Навигация" data-en-aria-label="Navigation">
+      <button type="button" aria-haspopup="dialog" aria-controls="formats" data-en="Formats">Форматы</button>
+      <a href="#guide" data-en="Guide">Инструкция</a>
+      <button id="review-open" type="button" aria-controls="feedback" aria-haspopup="dialog" data-en="Contact">Написать нам</button>
     </nav>
+    <a id="language" lang="en" aria-label="English" href="?lang=en">EN</a>
   </header>
   <main>
     <section class="hero" aria-labelledby="page-heading">
       <div>
-        <p class="platform">Читалка для Android</p>
+        <p class="platform" data-en="An ebook reader for Android">Читалка для Android</p>
         <h1 id="page-heading">Tapex Reader</h1>
-        <p>Открой свои книги, документы и комиксы. Читай без интернета или слушай вслух. Бесплатно, без регистрации.</p>
+        <p data-en="Open your books, documents and comics. Read offline or listen aloud. Free, with no account required.">Открой свои книги, документы и комиксы. Читай без интернета или слушай вслух. Бесплатно, без регистрации.</p>
         <div class="launch">
-          <a class="primary" href="#screens">Посмотреть читалку</a>
-          <a class="support-link" href="#support"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 21 3.8 13A5.7 5.7 0 0 1 12 5a5.7 5.7 0 0 1 8.2 8Z"/></svg>Поддержать Tapex</a>
+          <a class="primary support-link" href="#support"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 21 3.8 13A5.7 5.7 0 0 1 12 5a5.7 5.7 0 0 1 8.2 8Z"/></svg><span data-en="Support Tapex">Поддержать Tapex</span></a>
         </div>
       </div>
-      <div class="editions" aria-label="Исторические обложки" role="group">
-        <img src="./eng1342.webp" width="520" height="744" alt="Джейн Остин, «Гордость и предубеждение», 1894">
-        <img src="./alice.webp" width="520" height="729" alt="Льюис Кэрролл, «Алиса в Стране чудес», 1907">
-        <img src="./sails.webp" width="390" height="600" alt="Александр Грин, «Алые паруса», 1923">
+      <div class="editions" aria-label="Исторические обложки" data-en-aria-label="Historic book covers" role="group">
+        <img src="./eng1342.webp" width="520" height="744" alt="Джейн Остин, «Гордость и предубеждение», 1894" data-en-alt="Jane Austen, Pride and Prejudice, 1894">
+        <img src="./alice.webp" width="520" height="729" alt="Льюис Кэрролл, «Алиса в Стране чудес», 1907" data-en-alt="Lewis Carroll, Alice’s Adventures in Wonderland, 1907">
+        <img src="./sails.webp" width="390" height="600" alt="Александр Грин, «Алые паруса», 1923" data-en-alt="Alexander Grin, Scarlet Sails, 1923">
       </div>
     </section>
     <section id="screens" aria-labelledby="gallery-title">
-      <h2 id="gallery-title">Tapex на телефоне</h2>
+      <h2 id="gallery-title" data-en="Tapex on your phone">Tapex на телефоне</h2>
       <div class="shots">
-        <figure><a href="./library.webp"><img src="./library.webp" width="720" height="1560" alt="Библиотека с обложками «Алых парусов», «Василисы Прекрасной», «Роковых яиц» и других книг">Библиотека</a></figure>
-        <figure><a href="./page.webp"><img src="./page.webp" width="720" height="1560" alt="Первая глава «Алых парусов» Александра Грина на бумажном фоне">Чтение</a></figure>
-        <figure><a href="./type.webp"><img src="./type.webp" width="720" height="1560" alt="Выбор шрифта, интервалов и полей с примером текста">Оформление</a></figure>
-        <figure><a href="./quote.webp"><img src="./quote.webp" width="720" height="1560" alt="Цитата из Достоевского на фоне ночного города">Цитаты</a></figure>
+        <figure><a href="./library.webp"><img src="./library.webp" width="720" height="1560" alt="Библиотека с обложками «Алых парусов», «Василисы Прекрасной», «Роковых яиц» и других книг" data-en-alt="Library showing Scarlet Sails, Vasilisa the Beautiful, The Fatal Eggs and other books"><span data-en="Library">Библиотека</span></a></figure>
+        <figure><a href="./page.webp"><img src="./page.webp" width="720" height="1560" alt="Первая глава «Алых парусов» Александра Грина на бумажном фоне" data-en-alt="Chapter one of Scarlet Sails by Alexander Grin on a paper background"><span data-en="Reading">Чтение</span></a></figure>
+        <figure><a href="./type.webp"><img src="./type.webp" width="720" height="1560" alt="Выбор шрифта, интервалов и полей с примером текста" data-en-alt="Live preview of font, spacing and margins"><span data-en="Appearance">Оформление</span></a></figure>
+        <figure><a href="./quote.webp"><img src="./quote.webp" width="720" height="1560" alt="Цитата из Достоевского на фоне ночного города" data-en-alt="A Dostoevsky quote on a city at night"><span data-en="Quotes">Цитаты</span></a></figure>
       </div>
     </section>
     <section id="benefits" aria-labelledby="benefits-title">
-      <h2 id="benefits-title">Что умеет Tapex</h2>
+      <h2 id="benefits-title" data-en="What you can do with Tapex">Что умеет Tapex</h2>
       <dl>
-        <div><dt>Найти книгу по одной фразе</dt>
-          <dd>Помнишь строчку, но забыл название? Введи несколько слов и выбери «В тексте книг». Нажми на найденный отрывок, чтобы сразу открыть нужное место.</dd></div>
-        <div><dt>Вернуть потерянную строку</dt>
-          <dd>Листай касанием по краю или прокручивай страницу как в браузере. Если случайно пролистал полглавы, одна стрелка вернёт тебя туда, где ты читал.</dd></div>
-        <div><dt>Запомнить слово в контексте</dt>
-          <dd>Выдели слово, посмотри перевод и сохрани его вместе с предложением из книги. Скачай словари заранее, чтобы пользоваться ими без интернета.</dd></div>
-        <div><dt>Продолжить на планшете</dt>
-          <dd>Включи синхронизацию через Google Диск, чтобы место чтения, цитаты и заметки были под рукой на обоих устройствах. Какие книги передавать, решаешь ты.</dd></div>
+        <div><dt data-en="Find a book by a single phrase">Найти книгу по одной фразе</dt>
+          <dd data-en="Remember a line but forgot the title? Enter a few words and choose “Search book text”. Tap a result to go straight to the passage.">Помнишь строчку, но забыл название? Введи несколько слов и выбери «В тексте книг». Нажми на найденный отрывок, чтобы сразу открыть нужное место.</dd></div>
+        <div><dt data-en="Find your place again">Вернуть потерянную строку</dt>
+          <dd data-en="Tap the edge to turn a page or scroll like you would in a browser. If you skip ahead by accident, tap the back arrow to return to the line you were reading.">Листай касанием по краю или прокручивай страницу как в браузере. Если случайно пролистал полглавы, одна стрелка вернёт тебя туда, где ты читал.</dd></div>
+        <div><dt data-en="Remember words in context">Запомнить слово в контексте</dt>
+          <dd data-en="Select a word, look up its translation and save it with the sentence it came from. Download dictionaries in advance for offline use.">Выдели слово, посмотри перевод и сохрани его вместе с предложением из книги. Скачай словари заранее, чтобы пользоваться ими без интернета.</dd></div>
+        <div><dt data-en="Continue on your tablet">Продолжить на планшете</dt>
+          <dd data-en="Sync with Google Drive to access your reading position, quotes and notes on both devices. You choose which books to upload.">Включи синхронизацию через Google Диск, чтобы место чтения, цитаты и заметки были под рукой на обоих устройствах. Какие книги передавать, решаешь ты.</dd></div>
       </dl>
     </section>
-    <section id="guide" aria-labelledby="guide-title">
-      <h2 id="guide-title">Как пользоваться Tapex</h2>
-      <details open>
-        <summary>Как добавить первую книгу?</summary>
-        <div class="example"><div>
-        <p>Если библиотека пуста, выбери способ добавления прямо на экране. Если книги уже есть, нажми на папку с плюсом вверху. Выбери «Открыть файл» для одной книги или «Выбрать папку» для целой полки. Доступ ко всему устройству для этого не нужен.</p>
-        <p>Если книги лежат в разных местах, выбери «Найти книги на устройстве». Для такого поиска Android попросит доступ ко всем файлам. Если книга не нашлась, проверь её формат в настройках библиотеки, в разделе «Папки и поиск». Даже если поиск PDF выключен, PDF можно открыть вручную.</p>
-        </div><a href="./guide-add.webp"><img src="./guide-add.webp" width="720" height="1560" loading="lazy" alt="">Меню добавления книг</a></div>
-      </details>
-      <details>
-        <summary>Как листать и открыть оглавление?</summary>
-        <p>Коснись края страницы или проведи пальцем в сторону. Если передумал листать, верни палец назад до того, как отпустишь экран.</p>
-        <p>Коснись центра страницы, затем номера страницы внизу. Здесь можно перейти к нужному месту и открыть оглавление, если оно есть в книге.</p>
-      </details>
-      <details>
-        <summary>Где поменять шрифт и фон?</summary>
-        <p>Коснись центра страницы и нажми на три точки справа вверху («Ещё»). В «Настройках чтения» можно изменить шрифт, межстрочный интервал, поля и фон. Для PDF и комиксов используй жест двумя пальцами, чтобы изменить масштаб.</p>
-      </details>
-      <details>
-        <summary>Как слушать книгу?</summary>
-        <div class="example"><div>
-        <p>В текстовой книге коснись центра страницы. Нажми на три точки справа вверху и выбери «Читать вслух». Во время озвучки коснись нужного абзаца ближе к краю экрана, чтобы продолжить с него. Если звука нет, проверь громкость мультимедиа и наличие голоса для языка книги в настройках синтеза речи Android.</p>
-        </div><a href="./guide-read.webp"><img src="./guide-read.webp" width="720" height="1560" loading="lazy" alt="">Меню внутри книги</a></div>
-      </details>
-      <details>
-        <summary>Как сохранить цитату?</summary>
-        <div class="example"><div>
-        <p>Зажми слово и растяни выделение до конца отрывка. Нажми на кавычки, чтобы сохранить сам отрывок. Если хочешь записать свою мысль, нажми на три точки и выбери «Добавить заметку». В «Заметках» цитаты отмечены кавычками, твои комментарии — карандашом.</p>
-        <p>Чтобы сразу сделать открытку, выдели отрывок, нажми на три точки на панели выделения и выбери «Цитата картинкой». Нажми на название под открыткой. Пролистай <a href="./guide-backgrounds.webp" data-caption="Выбор фона">ряд подборок</a> вверху и коснись нужного фона внизу. На открытке фоны можно листать касанием слева или справа. Нажми «В галерею» или «Поделиться».</p>
-        </div><a href="./guide-quote.webp"><img src="./guide-quote.webp" width="720" height="1560" loading="lazy" alt="">Меню выделения текста</a></div>
-      </details>
-      <details>
-        <summary>Как продолжить чтение на другом телефоне?</summary>
-        <p>На обоих телефонах открой настройки библиотеки, затем «Перенос и облако» и «Синхронизация». Подключи один и тот же аккаунт Google. Позиции чтения, заметки и выбранные данные хранятся в служебной папке Tapex на Google Диске. Передачу самих файлов книг включи отдельно.</p>
-        <p>Для разового переноса без аккаунта создай ZIP в разделе «Перенос и облако». Отметь нужные данные и книги, передай архив на второй телефон и импортируй его в том же разделе.</p>
-      </details>
-    </section>
     <section id="support" aria-labelledby="support-title">
-      <h2 id="support-title">Поддержать Tapex</h2>
-      <p>Я сделал Tapex для тех, кто любит читать, как и я. Если тебе здесь удобно, расскажи о читалке друзьям. А если что-то мешает читать, напиши мне.</p>
+      <h2 id="support-title" data-en="Support Tapex">Поддержать Tapex</h2>
+      <p data-en="Tapex is free. If you enjoy reading with it, you can support its development with a contribution of any size.">Tapex остаётся бесплатным. Если тебе нравится читалка, можешь поддержать её разработку любой суммой.</p>
+      <div class="ways">
+        <a id="cloudtips" hidden href="https://pay.cloudtips.ru/p/83e11370" target="_blank" rel="noopener noreferrer"><img src="./support-cloudtips.png" width="28" height="28" alt="">CloudTips<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 18 6M6 6h12v12"/></svg></a>
+        <a href="https://app.lava.top/xelopat?tabId=donate" target="_blank" rel="noopener noreferrer"><img src="./support-lava.png" width="28" height="28" alt="">Lava.top<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 18 6M6 6h12v12"/></svg></a>
+        <button id="solana" hidden type="button" aria-expanded="false" aria-controls="wallet"><img src="./support-solana.png" width="28" height="28" alt="">Solana<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div id="wallet">
+        <p data-en="Wallet address on the Solana network">Адрес кошелька в сети Solana</p>
+        <code id="solana-address">E5bu6aFiQDbVSPHeATmMb3n17dTSFqs3pfNiyCt8YGsU</code>
+        <button id="copy-address" hidden type="button" data-en="Copy address">Скопировать адрес</button>
+        <span role="status" id="copy-result"></span>
+      </div>
       <div class="launch">
-        <button class="primary" type="button" id="share-tapex">Поделиться читалкой</button>
-        <button type="button" id="support-feedback" aria-controls="feedback" aria-haspopup="dialog">Написать разработчику</button>
+        <button type="button" id="share-tapex" data-en="Share Tapex">Поделиться читалкой</button>
+        <button type="button" id="support-feedback" aria-controls="feedback" aria-haspopup="dialog" data-en="Contact the developer">Написать разработчику</button>
       </div>
       <p role="status" id="share-result"></p>
     </section>
+    <section id="guide" aria-labelledby="guide-title">
+      <h2 id="guide-title" data-en="How to use Tapex">Как пользоваться Tapex</h2>
+      <details id="continue-reading" open>
+        <summary data-en="How can I continue reading on another phone?">Как продолжить чтение на другом телефоне?</summary>
+        <p data-en="Start on your first phone. Close the book to save your position, then tap the gear in the library.">Начни на первом телефоне. Выйди из книги, чтобы сохранить место чтения, и нажми на шестерёнку в библиотеке.</p>
+        <div class="sync-steps">
+          <a href="./guide-settings-ru.webp" data-en-href="./guide-settings-en.webp"><img src="./guide-settings-ru.webp" data-en-src="./guide-settings-en.webp" width="720" height="1560" loading="lazy" alt=""><span data-en="1. In library settings, select “Transfer and cloud”.">1. В настройках библиотеки выбери «Перенос и облако».</span></a>
+          <a href="./guide-transfer-ru.webp" data-en-href="./guide-transfer-en.webp"><img src="./guide-transfer-ru.webp" data-en-src="./guide-transfer-en.webp" width="720" height="1560" loading="lazy" alt=""><span data-en="2. Open “Google Drive”.">2. Открой «Google Диск».</span></a>
+          <a href="./guide-sync-ru.webp" data-en-href="./guide-sync-en.webp"><img src="./guide-sync-ru.webp" data-en-src="./guide-sync-en.webp" width="720" height="1560" loading="lazy" alt=""><span data-en="3. Tap “Start sync” and choose a Google Account.">3. Нажми «Начать синхронизацию» и выбери аккаунт Google.</span></a>
+        </div>
+        <p data-en="By default, Tapex syncs your position and notes. If you also need a copy of the book, keep “Sync book list” enabled, turn on “Book files” after connecting and select the books to upload. Tap “Sync now” and wait for it to finish.">По умолчанию Tapex передаёт место чтения и заметки. Если на втором телефоне нет самой книги, оставь «Передавать список книг» включённым. После подключения включи «Файлы книг» и выбери книги для загрузки. Нажми «Синхронизировать сейчас» и дождись завершения.</p>
+        <p data-en="Repeat these steps on the second phone with the same Google Account. Wait for sync, then open the same book. If you see a cloud icon, download the book first.">На втором телефоне повтори эти шаги с тем же аккаунтом Google. Дождись синхронизации и открой ту же книгу. Если видишь облачко со стрелкой, сначала скачай книгу.</p>
+        <p data-en="For a one-time transfer without Google, select “Export to ZIP” under “Transfer and cloud”. Include your books and reading progress. Send the archive to the other phone and choose “Restore from ZIP”.">Для разового переноса без Google в разделе «Перенос и облако» выбери «Сохранить в ZIP». Отметь книги и прогресс чтения, передай архив на второй телефон и выбери «Восстановить из ZIP».</p>
+      </details>
+      <details>
+        <summary data-en="How do I add my first book?">Как добавить первую книгу?</summary>
+        <div class="example"><div>
+        <p data-en="If your library is empty, the options are on the home screen. Otherwise, tap the folder with a plus sign at the top. Choose “Open file” for one book or “Choose folder” for a whole collection. Neither requires access to all files.">Если библиотека пуста, выбери способ добавления прямо на экране. Если книги уже есть, нажми на папку с плюсом вверху. Выбери «Открыть файл» для одной книги или «Выбрать папку» для целой полки. Доступ ко всему устройству для этого не нужен.</p>
+        <p data-en="If your books are scattered across folders, choose “Find books on device”. Android will ask for access to all files. If a book is missing, check its format under “Folders and scanning” in library settings. You can still open a PDF manually if scanning for PDFs is off.">Если книги лежат в разных местах, выбери «Найти книги на устройстве». Для такого поиска Android попросит доступ ко всем файлам. Если книга не нашлась, проверь её формат в настройках библиотеки, в разделе «Папки и поиск». Даже если поиск PDF выключен, PDF можно открыть вручную.</p>
+        </div><a href="./guide-add.webp"><img src="./guide-add.webp" width="720" height="1560" loading="lazy" alt=""><span data-en="Add books menu">Меню добавления книг</span></a></div>
+      </details>
+      <details>
+        <summary data-en="How can I find a book if I only remember a phrase?">Как найти книгу, если помнишь только фразу?</summary>
+        <p data-en="Type a few words in library search and select “Search book text”. Tap a passage to open it. To search the current book, tap the middle of the page, then the magnifying glass.">Введи несколько слов в поиске библиотеки и выбери «В тексте книг». Нажми на отрывок, чтобы перейти к нему. Если ищешь внутри открытой книги, коснись центра страницы и нажми на лупу.</p>
+      </details>
+      <details>
+        <summary data-en="How do I connect an OPDS catalog or Calibre?">Как подключить OPDS или Calibre?</summary>
+        <p data-en="Tap the folder with a plus sign → Online search → Search sources. Choose “Add OPDS” and paste the catalog URL. Enable the sources you want to search together.">Нажми на папку с плюсом → «Поиск в сети» → «Источники поиска». Выбери «Добавить OPDS» и вставь ссылку на каталог. Включи нужные источники для общего поиска.</p>
+        <p data-en="For Calibre, start the content server on your computer. Connect your phone to the same Wi-Fi network, choose “Connect Calibre” and enter the computer’s address. The default port is 8080.">Для Calibre запусти сервер содержимого на компьютере. Подключи телефон к той же сети Wi-Fi, выбери «Подключить Calibre» и укажи адрес компьютера. По умолчанию используется порт 8080.</p>
+      </details>
+      <details>
+        <summary data-en="How do I rearrange books or restore an archived book?">Как поменять порядок книг и вернуть книгу из архива?</summary>
+        <p data-en="Choose “Custom library order” in the sort menu, then drag your books into place. Groups and series have their own order.">В меню сортировки выбери «Свой порядок в библиотеке» и перетаскивай книги. Порядок внутри группы или серии задаётся отдельно.</p>
+        <p data-en="Archiving hides a book but keeps its file on your device. Choose All books → Archive, open the book menu and tap “Restore from archive”.">Команда «В архив» скрывает книгу и оставляет файл на устройстве. Нажми «Все книги» → «Архив», открой меню книги и выбери «Вернуть из архива».</p>
+      </details>
+      <details>
+        <summary data-en="Why does one book have several files?">Почему у книги несколько файлов?</summary>
+        <p data-en="The same file may appear in several folders. Open the book menu → Files → Book files and tap a path. Check which copy you selected before deleting it. Archive the copy if you just want to hide it.">Один и тот же файл может лежать в разных папках. Открой меню книги → «Файлы» → «Файлы книги» и нажми на нужный путь. Перед удалением проверь, какую копию выбрал. Если хочешь просто скрыть её, используй архив.</p>
+      </details>
+      <details>
+        <summary data-en="How do I turn pages and open the table of contents?">Как листать и открыть оглавление?</summary>
+        <p data-en="Tap the edge of a page or swipe sideways. To cancel a turn, slide your finger back before lifting it.">Коснись края страницы или проведи пальцем в сторону. Если передумал листать, верни палец назад до того, как отпустишь экран.</p>
+        <p data-en="Tap the middle of the page, then the page number at the bottom. Jump to a different page or open the table of contents if the book has one.">Коснись центра страницы, затем номера страницы внизу. Здесь можно перейти к нужному месту и открыть оглавление, если оно есть в книге.</p>
+      </details>
+      <details>
+        <summary data-en="How do I get back to the line I was reading?">Как вернуться к строке, которую я читал?</summary>
+        <p data-en="After jumping to another page or quickly flipping through a book, tap the arrow at the bottom to return. Hold it to hide the arrow. Tap the time estimate to see how much is left in the chapter and the book.">После перехода или быстрого пролистывания нажми стрелку внизу страницы. Чтобы скрыть её, удерживай стрелку. Коснись оценки времени, чтобы узнать, сколько осталось до конца главы и книги.</p>
+      </details>
+      <details>
+        <summary data-en="How do I read manga, comics and webtoons?">Как читать мангу, комиксы и вебтуны?</summary>
+        <p data-en="Tap the mode name at the bottom. Tapex highlights the current mode. You can change the reading direction or switch to vertical scrolling for webtoons. Spread two fingers to zoom in, then drag the page in any direction.">Нажми на название режима внизу. Tapex подсветит выбранный режим. Можно поменять направление листания или выбрать вертикальную ленту вебтуна. Разведи пальцы для увеличения, затем перетаскивай страницу в любую сторону.</p>
+      </details>
+      <details>
+        <summary data-en="Where can I change the font and background?">Где поменять шрифт и фон?</summary>
+        <p data-en="Enable “This book only” to change just the current book. You can apply a saved style to other books.">Если хочешь менять оформление одной книги, включи «Только для этой книги». Сохранённый стиль можно применить и к другим книгам.</p>
+        <p data-en="Tap the middle of the page, then the three dots at the top right (More). Open Reading settings to change the font, line spacing, margins and background. Pinch to zoom in PDFs and comics.">Коснись центра страницы и нажми на три точки справа вверху («Ещё»). В «Настройках чтения» можно изменить шрифт, межстрочный интервал, поля и фон. Для PDF и комиксов используй жест двумя пальцами, чтобы изменить масштаб.</p>
+      </details>
+      <details>
+        <summary data-en="How do I listen to a book?">Как слушать книгу?</summary>
+        <div class="example"><div>
+        <p data-en="In a text book, tap the middle of the page, then the three dots at the top right and choose “Read aloud”. During playback, tap a paragraph near the edge to start reading from there. If there is no sound, check media volume and make sure Android has a voice for the language of your book.">В текстовой книге коснись центра страницы. Нажми на три точки справа вверху и выбери «Читать вслух». Во время озвучки коснись нужного абзаца ближе к краю экрана, чтобы продолжить с него. Если звука нет, проверь громкость мультимедиа и наличие голоса для языка книги в настройках синтеза речи Android.</p>
+        </div><a href="./guide-read.webp"><img src="./guide-read.webp" width="720" height="1560" loading="lazy" alt=""><span data-en="Reading menu">Меню внутри книги</span></a></div>
+      </details>
+      <details>
+        <summary data-en="How do I stop auto-scroll or get back to the spoken text?">Как остановить автопрокрутку или вернуться к озвучке?</summary>
+        <p data-en="Tap “Auto-scroll” again in More to stop scrolling. When listening, you can browse freely. If you stop touching the screen for five seconds, Tapex returns to the spoken text. When playback is paused, the page stays where you left it.">В меню «Ещё» повторно нажми «Автопрокрутка», чтобы остановить её. Во время озвучки можно полистать вручную. Через пять секунд без касаний Tapex вернётся к произносимому тексту. На паузе страница останется на месте.</p>
+      </details>
+      <details>
+        <summary data-en="How do I save a quote?">Как сохранить цитату?</summary>
+        <div class="example"><div>
+        <p data-en="Touch and hold a word, then drag the selection handles. Tap the quotation marks to save the passage. To add your thoughts, tap the three dots and choose “Add note”. In Notes, quotation marks indicate a quote and a pencil indicates a comment.">Зажми слово и растяни выделение до конца отрывка. Нажми на кавычки, чтобы сохранить сам отрывок. Если хочешь записать свою мысль, нажми на три точки и выбери «Добавить заметку». В «Заметках» цитаты отмечены кавычками, твои комментарии — карандашом.</p>
+        <p><span data-en="To make a quote card, select the passage, tap the three dots on the selection toolbar and choose “Quote as image”. Tap the name below the card. Scroll through the">Чтобы сразу сделать открытку, выдели отрывок, нажми на три точки на панели выделения и выбери «Цитата картинкой». Нажми на название под открыткой. Пролистай</span> <a href="./guide-backgrounds.webp" data-caption="Выбор фона" data-en-caption="Choosing a background" data-en="row of collections">ряд подборок</a> <span data-en="at the top and tap a background below. You can also tap the left or right side of the card to browse backgrounds. Save it to your gallery or share it.">вверху и коснись нужного фона внизу. На открытке фоны можно листать касанием слева или справа. Нажми «В галерею» или «Поделиться».</span></p>
+        </div><a href="./guide-quote.webp"><img src="./guide-quote.webp" width="720" height="1560" loading="lazy" alt=""><span data-en="Text selection menu">Меню выделения текста</span></a></div>
+      </details>
+      <details>
+        <summary data-en="Where are my notes and how can I change the selection toolbar?">Где заметки и как настроить панель выделения?</summary>
+        <p data-en="Open Notes in the library and tap a passage to return to it in the book. To delete an entry, swipe left and confirm.">В библиотеке открой «Заметки» и нажми на отрывок, чтобы вернуться к нему в книге. Для удаления смахни запись влево и подтверди действие.</p>
+        <p data-en="Select a word, tap the three dots next to the quotation marks and choose “Customize toolbar”. Drag actions between sections. If the Android menu appears instead, turn off Android text selection in Reading settings.">Выдели слово, нажми на три точки рядом с кавычками и выбери «Настроить панель». Перетаскивай команды между разделами. Если видишь системное меню, отключи «Системное выделение Android» в настройках чтения.</p>
+      </details>
+      <details>
+        <summary data-en="How do I translate a word and use dictionaries offline?">Как перевести слово и пользоваться словарём без интернета?</summary>
+        <p data-en="Select a word, tap the three dots on the toolbar and choose Dictionary. Tap the translation icon next to the word. Save the word to keep it with the original sentence.">Выдели слово, открой три точки на панели и выбери «Словарь». Для перевода нажми значок справа от слова. Сохрани слово, чтобы вернуться к нему вместе с контекстом.</p>
+        <p data-en="In the library, open Dictionary → More. Choose a translation language or download dictionaries for offline use.">В библиотеке открой «Словарь» → «Ещё». Здесь можно выбрать язык перевода и заранее скачать словари для работы без сети.</p>
+      </details>
+      <details>
+        <summary data-en="How can I contact the developer?">Как задать вопрос разработчику?</summary>
+        <p><span data-en="In library settings, open About the app → Contact the developer. Feedback has no return address. For a reply, email">В библиотеке открой настройки → «О приложении» → «Написать разработчику». Отзыв отправляется без обратного адреса. Если нужен ответ, напиши на</span> <a href="mailto:xelopat@gmail.com">xelopat@gmail.com</a>.</p>
+      </details>
+    </section>
   </main>
   <footer>
-    <p lang="en">Tapex Reader is a free Android app for organizing and reading local e-books, documents and comics. Read offline without an account or listen to books. Optional Google Drive sync saves reading progress, notes and selected library data in a private app folder. Uploading book files is a separate choice. <a href="./privacy.html#en">Privacy policy</a></p>
-    <address><a href="./privacy.html">Политика конфиденциальности</a> <span>Разработчик — Xelopat</span> <a href="mailto:xelopat@gmail.com">xelopat@gmail.com</a></address>
+    <address><span>Xelopat</span><a href="https://github.com/Xelopat/tapex" rel="noopener noreferrer">GitHub</a><a href="mailto:xelopat@gmail.com">xelopat@gmail.com</a><a id="privacy-link" href="./privacy.html#ru" data-en="Privacy policy">Политика конфиденциальности</a></address>
   </footer>
   <dialog id="viewer" aria-labelledby="viewer-label">
-    <button id="viewer-close" type="button" aria-label="Закрыть просмотр" autofocus>
+    <button id="viewer-close" type="button" aria-label="Закрыть просмотр" data-en-aria-label="Close viewer" autofocus>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg>
     </button>
     <div id="viewer-stage">
-      <img id="viewer-image" src="./library.webp" alt="" width="720" height="1560" draggable="false" tabindex="0" role="button" aria-label="Увеличить изображение">
+      <img id="viewer-image" src="./library.webp" alt="" width="720" height="1560" draggable="false" tabindex="0" role="button" aria-label="Увеличить изображение" data-en-aria-label="Zoom in">
     </div>
     <div id="viewer-tools">
-      <button id="viewer-prev" type="button" aria-label="Предыдущий снимок">
+      <button id="viewer-prev" type="button" aria-label="Предыдущий снимок" data-en-aria-label="Previous screenshot">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
       </button>
       <span id="viewer-label" aria-live="polite"></span>
-      <button id="viewer-next" type="button" aria-label="Следующий снимок">
+      <button id="viewer-next" type="button" aria-label="Следующий снимок" data-en-aria-label="Next screenshot">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
       </button>
     </div>
   </dialog>
   <dialog id="feedback" aria-labelledby="feedback-title">
-    <div class="formats-heading"><h2 id="feedback-title">Отзыв о Tapex</h2>
-      <form method="dialog"><button class="close-dialog" aria-label="Закрыть отзыв">×</button></form>
+    <div class="formats-heading"><h2 id="feedback-title" data-en="Feedback on Tapex">Отзыв о Tapex</h2>
+      <form method="dialog"><button class="close-dialog" aria-label="Закрыть отзыв" data-en-aria-label="Close feedback">×</button></form>
     </div>
     <form id="review">
-      <p>Сообщение увидят только администраторы Tapex. Не указывай личные данные и не вставляй текст книг.</p>
-      <label>Что понравилось или помешало читать?
-        <textarea name="message" maxlength="1500" required></textarea>
-      </label>
-      <label><input type="checkbox" name="consent" required> Согласен отправить этот текст разработчику для улучшения Tapex.</label>
-      <p>Сообщение хранится до 30 дней. <a href="./privacy.html#feedback" target="_blank" rel="noopener">Подробнее о данных</a></p>
-      <button class="primary" type="submit" disabled>Отправить</button>
+      <fieldset id="stars"><legend data-en="How do you like Tapex?">Как тебе Tapex?</legend>
+        <label><input type="radio" name="rating" value="1" aria-label="1 из 5" data-en-aria-label="1 out of 5"><span aria-hidden="true">★</span></label>
+        <label><input type="radio" name="rating" value="2" aria-label="2 из 5" data-en-aria-label="2 out of 5"><span aria-hidden="true">★</span></label>
+        <label><input type="radio" name="rating" value="3" aria-label="3 из 5" data-en-aria-label="3 out of 5"><span aria-hidden="true">★</span></label>
+        <label><input type="radio" name="rating" value="4" aria-label="4 из 5" data-en-aria-label="4 out of 5"><span aria-hidden="true">★</span></label>
+        <label><input type="radio" name="rating" value="5" aria-label="5 из 5" data-en-aria-label="5 out of 5"><span aria-hidden="true">★</span></label>
+      </fieldset>
+      <textarea name="message" maxlength="1500" aria-label="Комментарий" data-en-aria-label="Comment" placeholder="Что добавить или исправить?" data-en-placeholder="What should we add or fix?"></textarea>
+      <p data-en="Send a rating, a comment or both to the developer. Please leave out personal details.">Разработчику можно отправить оценку, комментарий или оба сразу. Не указывай личные данные.</p>
+      <p><span data-en="We keep feedback for up to 90 days.">Храним отзыв до 90 дней.</span> <a href="./privacy.html#feedback" target="_blank" rel="noopener" data-en="Privacy details">Подробнее о данных</a></p>
+      <button class="primary" type="submit" disabled data-en="Send">Отправить</button>
     </form>
     <p id="review-status" role="status" tabindex="-1"></p>
   </dialog>
   <dialog id="formats" class="formats-dialog" aria-labelledby="formats-heading">
     <div class="formats-heading">
-      <h2 id="formats-heading">Поддерживаемые форматы</h2>
+      <h2 id="formats-heading" data-en="Supported formats">Поддерживаемые форматы</h2>
       <form method="dialog">
-        <button class="close-dialog" type="submit" aria-label="Закрыть список форматов" autofocus>
+        <button class="close-dialog" type="submit" aria-label="Закрыть список форматов" data-en-aria-label="Close format list" autofocus>
           <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
         </button>
       </form>
     </div>
     <dl>
-      <dt>Электронные книги</dt>
+      <dt data-en="Ebooks">Электронные книги</dt>
       <dd>EPUB, FB2, FB2.ZIP, FBZ, FB3, MOBI, PRC, AZW, AZW3.</dd>
-      <dt>Документы и комиксы</dt>
+      <dt data-en="Documents and comics">Документы и комиксы</dt>
       <dd>PDF, DjVu (DJVU, DJV), CBZ, CBR (RAR4).</dd>
-      <dt>Текст и офисные документы</dt>
+      <dt data-en="Text and office documents">Текст и офисные документы</dt>
       <dd>TXT, MD, HTML, HTM, XHTML, RTF, DOC, DOCX, ODT, CHM.</dd>
-      <dt>Архивы с книгами</dt>
-      <dd>ZIP и RAR4.</dd>
+      <dt data-en="Book archives">Архивы с книгами</dt>
+      <dd data-en="ZIP and RAR4.">ZIP и RAR4.</dd>
     </dl>
   </dialog>
   <script>
+    if (english) {
+      for (const element of document.querySelectorAll('[data-en]')) element.textContent = element.dataset.en;
+      for (const attribute of ['alt','aria-label','caption','src','href','placeholder']) {
+        for (const element of document.querySelectorAll('[data-en-' + attribute + ']')) {
+          element.setAttribute(attribute === 'caption' ? 'data-caption' : attribute, element.getAttribute('data-en-' + attribute));
+        }
+      }
+      document.getElementById('privacy-link').href = './privacy.html#en';
+      document.querySelector('#review a').href = './privacy.html#feedback-en';
+    }
+    const languageLink = document.getElementById('language');
+    const otherLanguage = tr('en','ru');
+    languageLink.lang = otherLanguage;
+    languageLink.textContent = otherLanguage.toUpperCase();
+    languageLink.setAttribute('aria-label', tr('English','Русский'));
+    languageLink.href = '?lang=' + otherLanguage;
+    languageLink.onclick = event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      try { localStorage.setItem('tapex-language',otherLanguage); } catch {}
+    };
+
     // Keep the guide and the main gallery separate. The original links work without JavaScript.
     const viewer = document.getElementById('viewer');
     const stage = document.getElementById('viewer-stage');
@@ -309,11 +454,12 @@
     let album, index, touch;
     function zoom(enabled, x=.5, y=.5) {
       stage.classList.toggle('zoomed',enabled);
-      picture.setAttribute('aria-label',enabled?'Уместить целиком':'Увеличить изображение');
+      picture.setAttribute('aria-label',enabled?tr('Уместить целиком','Fit image'):tr('Увеличить изображение','Zoom in'));
       stage.scrollTo((stage.scrollWidth-stage.clientWidth)*x,(stage.scrollHeight-stage.clientHeight)*y);
     }
     function showPicture(link) {
-      album = pictures.filter(item => item.closest('section')===link.closest('section'));
+      const group = link.closest('.sync-steps') || link.closest('section');
+      album = pictures.filter(item => (item.closest('.sync-steps') || item.closest('section')) === group);
       index = album.indexOf(link);
       caption.textContent = link.dataset.caption || link.textContent.trim();
       picture.alt = link.querySelector('img')?.alt || caption.textContent;
@@ -381,21 +527,40 @@
       }
     },{passive:false});
 
+    // Keep the two international choices usable even offline or with scripts blocked.
+    fetch('https://xelopat.ru/tapex-methods', {cache:'no-store', credentials:'omit', referrerPolicy:'no-referrer'})
+      .then(response => response.ok ? response.json() : null)
+      .then(methods => {
+        if (methods?.cloudTips !== true) return;
+        const link = document.getElementById('cloudtips');
+        link.parentElement.classList.add('cloudtips');
+        link.hidden = false;
+      }).catch(() => {});
+
     const feedback = document.getElementById('feedback');
     const shareButton = document.getElementById('share-tapex');
-    // Add only the owner's verified, public payment pages here.
-    const supportLinks = { 'Сбор':'', 'Lava.top':'', 'Криптовалюта':'' };
-    for (const [label, url] of Object.entries(supportLinks)) {
-      if (!url.startsWith('https://')) continue;
-      const link = document.createElement('a');
-      link.href = url;
-      link.textContent = label;
-      link.rel = 'noopener noreferrer';
-      link.target = '_blank';
-      link.className = 'primary';
-      shareButton.before(link);
-      shareButton.classList.remove('primary');
-    }
+    const solana = document.getElementById('solana');
+    const wallet = document.getElementById('wallet');
+    const copyAddress = document.getElementById('copy-address');
+    const copyResult = document.getElementById('copy-result');
+    wallet.hidden = true;
+    solana.hidden = copyAddress.hidden = false;
+    solana.onclick = () => {
+      wallet.hidden = !wallet.hidden;
+      solana.setAttribute('aria-expanded', String(!wallet.hidden));
+      copyResult.textContent = '';
+      if (!wallet.hidden) wallet.scrollIntoView({block:'nearest'});
+    };
+    copyAddress.onclick = async () => {
+      const address = document.getElementById('solana-address');
+      try {
+        await navigator.clipboard.writeText(address.textContent);
+        copyResult.textContent = tr('Адрес скопирован','Address copied');
+      } catch {
+        window.getSelection()?.selectAllChildren(address);
+        copyResult.textContent = tr('Скопируй выделенный адрес вручную','Copy the selected address manually');
+      }
+    };
     const shareResult = document.getElementById('share-result');
     const siteUrl = document.querySelector('link[rel=canonical]').href;
     shareButton.onclick = async () => {
@@ -403,7 +568,7 @@
       try {
         if (navigator.share) return await navigator.share({title:'Tapex Reader',url:siteUrl});
         await navigator.clipboard.writeText(siteUrl);
-        shareResult.textContent = 'Ссылка скопирована';
+        shareResult.textContent = tr('Ссылка скопирована','Link copied');
       } catch (error) {
         if (error.name !== 'AbortError') shareResult.textContent = siteUrl;
       }
@@ -419,40 +584,42 @@
       }
       feedback.showModal();
     };
-    const consent = review.elements.consent;
+    const stars = document.getElementById('stars');
     const messageBox = review.elements.message;
     function updateSend() {
-      send.disabled = messageBox.readOnly || !consent.checked || !messageBox.value.trim();
+      send.disabled = messageBox.readOnly || (!review.elements.rating.value && !messageBox.value.trim());
     }
     review.oninput = updateSend;
-    feedback.onclose = () => { consent.checked = false; updateSend(); };
+    feedback.onclose = updateSend;
     review.onsubmit = async event => {
       event.preventDefault();
       const message = review.elements.message.value.trim();
-      if (!message) { review.elements.message.focus(); return; }
-      if (!review.elements.consent.checked || send.disabled) return;
+      const rating = Number(review.elements.rating.value) || undefined;
+      if ((!rating && !message) || send.disabled) return;
+      stars.disabled = true;
       send.disabled = true;
       review.elements.message.readOnly = true;
-      statusLine.textContent = 'Отправляем…';
+      statusLine.textContent = tr('Отправляем…','Sending…');
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 15000);
       try {
         const res = await fetch('https://xelopat.ru/tapex-feedback', {
           method:'POST', credentials:'omit', referrerPolicy:'no-referrer', redirect:'error',
           signal:controller.signal, headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({kind:'feedback',message,consent:true})
+          body:JSON.stringify({kind:'feedback',message,rating,consent:true,retentionDays:90})
         });
-        if (res.status===429) { statusLine.textContent='Слишком много сообщений. Попробуй позже.'; return; }
+        if (res.status===429) { statusLine.textContent=tr('Слишком много сообщений. Попробуй позже.','Too many messages. Try again later.'); return; }
         if (res.status!==201 || !(await res.json()).ok) throw Error();
         review.reset();
         review.hidden=true;
-        statusLine.textContent='Спасибо! Отзыв отправлен разработчику.';
+        statusLine.textContent=tr('Спасибо! Отзыв отправлен разработчику.','Thank you! Your feedback has been sent to the developer.');
         if (feedback.open) statusLine.focus();
       } catch {
-        statusLine.textContent='Подтверждение не получено. Проверь интернет и попробуй ещё раз.';
+        statusLine.textContent=tr('Подтверждение не получено. Проверь интернет и попробуй ещё раз.','No confirmation received. Check your connection and try again.');
       } finally {
         clearTimeout(timeout);
         review.elements.message.readOnly=false;
+        stars.disabled=false;
         updateSend();
       }
     };

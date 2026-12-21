@@ -188,7 +188,7 @@
     <string name="notes_book_unavailable">Book unavailable</string>
     <string name="notes_page">p. %1$d</string>
     <string name="privacy_policy">Privacy policy</string>
-    <string name="open_source_licenses">Licenses</string>
+    <string name="open_source_licenses">Privacy and licenses</string>
     <string name="font_licenses">Fonts</string>
     <string name="license_read_failed">Could not open the license text</string>
     <string name="app_name">Tapex</string>
@@ -226,7 +226,7 @@
     <string name="library_app_settings">About the app</string>
     <string name="library_app_settings_update_available">About the app, update available</string>
     <string name="app_version">Version %1$s</string>
-    <string name="app_whats_new">What’s new in %1$s</string>
+    <string name="app_whats_new">What’s new</string>
     <string name="check_for_app_updates">Check for updates</string>
     <string name="checking_for_app_updates">Checking the Tapex website…</string>
     <string name="app_up_to_date">Version %1$s is up to date.</string>
@@ -1037,20 +1037,19 @@
     <string name="help_data">Transfer selected data manually with ZIP. Connect Google Drive separately. Enable book files in sync settings to include the originals.</string>
     <string name="all_folder_count">Excluded folders (%1$d)</string>
     <string name="help_auto">Open More and choose Auto-scroll. Choose it again to stop scrolling.</string>
-    <string name="app_feedback">Feedback</string>
-    <string name="tapex_news">News from the developer</string>
-    <string name="tapex_news_unread">unread news</string>
-    <string name="tapex_news_hint">Messages appear here. Tapex checks when you open the library, at most once a day.</string>
+    <string name="tapex_website">Tapex website</string>
+    <string name="feedback_rate">How do you like Tapex?</string>
+    <string name="feedback_stars">%1$d out of 5</string>
+    <string name="feedback_skip">Skip</string>
+    <string name="app_feedback">Contact the developer</string>
     <string name="feedback_crash">Tapex stopped unexpectedly</string>
     <string name="feedback_crash_hint">You can send this report to the developer. Here is what it contains.</string>
     <string name="feedback_crash_message">What happened? Optional</string>
-    <string name="feedback_message">What did you like or what got in the way of reading?</string>
-    <string name="feedback_info">Only Tapex administrators can see this message. We keep it for up to 30 days. Leave out personal information.</string>
-    <string name="feedback_agree">I agree to send my feedback to the developer to improve Tapex</string>
-    <string name="feedback_agree_crash">I agree to send this report and comment to help fix the error</string>
+    <string name="feedback_message">What should we add or fix?</string>
+    <string name="feedback_info">Only the developer can see this. Kept for up to 90 days. Leave out personal details.</string>
+    <string name="feedback_agree_crash">I agree to send the report and my comment</string>
     <string name="feedback_send">Send</string>
     <string name="feedback_discard">Discard</string>
-    <string name="feedback_required">Enter a message</string>
     <string name="feedback_sending">Sending…</string>
     <string name="feedback_sent">Thanks! Message sent</string>
     <string name="feedback_later">Too many messages. Try again later.</string>
@@ -1079,4 +1078,8 @@
     <string name="text_search_progress">Checked %1$d of %2$d. Found %3$d</string>
     <string name="text_search_skipped">Skipped or partially checked: %1$d</string>
     <string name="net_use_for_covers">Send book titles here when looking for covers (HTTPS)</string>
+    <string name="tapex_github">Source code on GitHub</string>
+    <string name="help_library_search">If you only remember a phrase, enter it in library search and choose “Search book text”. Tap a result to open the passage.</string>
+    <string name="help_archive">To hide a book without deleting its file, archive it from the book menu. To bring it back, open All books → Archive and restore it from the menu.</string>
+    <string name="help_customize_selection">To change the selection toolbar, tap the three dots next to the quotation marks and choose “Customize toolbar”. Drag actions between sections, including Hidden.</string>
 </resources>

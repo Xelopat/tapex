@@ -587,12 +587,15 @@ public final class ReadingSettingsActivity extends Surface {
                 heading(R.string.library);
                 hint(R.string.help_library);
                 hint(R.string.help_shelves);
+                hint(R.string.help_library_search);
+                hint(R.string.help_archive);
                 hint(R.string.help_comic);
                 heading(R.string.transfer_sync_title);
                 hint(R.string.help_data);
                 if(typography){
                     heading(R.string.library_notes);
                     hint(R.string.help_quote);
+                    hint(R.string.help_customize_selection);
                     hint(R.string.help_card_pick);
                     hint(R.string.help_notes);
                     heading(R.string.dictionary);

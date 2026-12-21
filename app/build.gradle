@@ -8,6 +8,11 @@ if (websiteSigner && !(websiteSigner ==~ /[a-f0-9]{64}/)) {
     throw new GradleException('Expected SHA-256 of the website signing certificate')
 }
 
+// The store release is the default. Only the website build supplies a signer.
+// Keep payment destinations and their resources out of store APKs and bundles.
+def storePreview = providers.gradleProperty('tapexPreviewStore').orElse('false').get().toBoolean()
+def supportSource = { boolean direct -> direct ? 'src/directSupport' : 'src/storeSupport' }
+
 def spen = rootProject.file('third_party/spen-remote-open')
 
 android {
@@ -51,6 +56,14 @@ android {
         }
     }
     bundle { language { enableSplit = false } }
+    sourceSets.debug {
+        java.srcDir supportSource(!storePreview) + '/java'
+        res.srcDir supportSource(!storePreview) + '/res'
+    }
+    sourceSets.release {
+        java.srcDir supportSource(!websiteSigner.isEmpty()) + '/java'
+        res.srcDir supportSource(!websiteSigner.isEmpty()) + '/res'
+    }
     sourceSets.main {
         kotlin.directories.add(new File(spen, 'java').path)
         aidl.srcDir(new File(spen, 'aidl'))
@@ -61,7 +74,7 @@ android {
 // Development builds follow their own release train.
 androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
-        variant.outputs.each { it.versionName.set("0.18.207") }
+        variant.outputs.each { it.versionName.set("0.18.210") }
     }
 }
 

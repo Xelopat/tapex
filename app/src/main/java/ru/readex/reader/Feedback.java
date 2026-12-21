@@ -33,6 +33,10 @@ final class Feedback {
     }
 
     static void show(Surface host,String report){
+        show(host,report,false);
+    }
+
+    static void show(Surface host,String report,boolean survey){
         boolean crash=report!=null;
         ScrollView scroll=new ScrollView(host);
         LinearLayout form=new LinearLayout(host);
@@ -46,9 +50,34 @@ final class Feedback {
             preview.setTextSize(13);
             preview.setTextIsSelectable(true);
         }
+        int[] rating={0};
+        Button[] stars=new Button[5];
+        LinearLayout scores=new LinearLayout(host);
+        if(!crash){
+            if(!survey)label(host,form,host.getText(R.string.feedback_rate));
+            for(int i=0;i<stars.length;i++){
+                Button star=new Button(host,null,android.R.attr.borderlessButtonStyle);
+                star.setText("☆");
+                star.setContentDescription(host.getString(R.string.feedback_stars,i+1));
+                star.setTextSize(30);
+                star.setSingleLine();
+                star.setPadding(0,0,0,0);
+                star.setMinHeight(host.dp(48));
+                host.bindAppearance(star,a->{
+                    star.setTextColor(new android.content.res.ColorStateList(
+                        new int[][]{new int[]{android.R.attr.state_activated},new int[]{}},
+                        new int[]{a.dark?0xffffc262:0xffa3540c,a.muted}));
+                    star.setBackground(null);
+                });
+                star.setStateListAnimator(null);
+                stars[i]=star;
+                scores.addView(star,new LinearLayout.LayoutParams(0,-2,1));
+            }
+            form.addView(scores,new LinearLayout.LayoutParams(-1,-2));
+        }
         EditText message=new EditText(host);
         message.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        message.setMinLines(crash?2:4);
+        message.setMinLines(crash?2:3);
         message.setMaxLines(6);
         message.setGravity(android.view.Gravity.TOP|android.view.Gravity.START);
         message.setFilters(new InputFilter[]{new InputFilter.LengthFilter(1500)});
@@ -57,30 +86,52 @@ final class Feedback {
         form.addView(message);
         label(host,form,host.getText(R.string.feedback_info));
         CheckBox consent=new CheckBox(host);
-        consent.setText(crash?R.string.feedback_agree_crash:R.string.feedback_agree);
+        consent.setText(R.string.feedback_agree_crash);
         host.themedText(consent,Surface.INK,Typeface.NORMAL);
         consent.setButtonTintList(android.content.res.ColorStateList.valueOf(host.appearance.accent));
         consent.setMinHeight(host.dp(48));
-        form.addView(consent);
+        if(crash)form.addView(consent);
         TextView status=label(host,form,"");
         status.setVisibility(android.view.View.GONE);
         status.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        AlertDialog dialog=host.dialog().setTitle(crash?R.string.feedback_crash:R.string.app_feedback)
-            .setView(scroll).setNegativeButton(crash?R.string.feedback_discard:R.string.cancel,null)
+        AlertDialog dialog=host.dialog().setTitle(crash?R.string.feedback_crash:survey?R.string.feedback_rate:R.string.app_feedback)
+            .setView(scroll).setNegativeButton(crash?R.string.feedback_discard:survey?R.string.feedback_skip:R.string.cancel,null)
             .setPositiveButton(R.string.feedback_send,null).create();
         dialog.show();
         Button send=dialog.getButton(AlertDialog.BUTTON_POSITIVE);
         Button cancel=dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+        host.bindAppearance(send,a->send.setTextColor(new android.content.res.ColorStateList(
+            new int[][]{new int[]{android.R.attr.state_enabled},new int[]{}},
+            new int[]{a.accent,a.muted})));
         send.setEnabled(false);
-        consent.setOnCheckedChangeListener((v,checked)->send.setEnabled(checked));
-        send.setOnClickListener(v->{
-            if(!consent.isChecked()||!send.isEnabled())return;
-            String body=message.getText().toString().trim();
-            if(!crash && body.isEmpty()){
-                message.setError(host.getString(R.string.feedback_required));
-                message.requestFocus();
-                return;
+        Runnable update=()->send.setEnabled(crash?consent.isChecked():
+            rating[0]>0||!message.getText().toString().trim().isEmpty());
+        if(crash)consent.setOnCheckedChangeListener((v,checked)->update.run());
+        else{
+            message.addTextChangedListener(new android.text.TextWatcher(){
+                public void beforeTextChanged(CharSequence value,int start,int count,int after){}
+                public void onTextChanged(CharSequence value,int start,int before,int count){}
+                public void afterTextChanged(android.text.Editable value){update.run();}
+            });
+            for(int i=0;i<stars.length;i++){
+                int score=i+1;
+                stars[i].setOnClickListener(v->{
+                    rating[0]=rating[0]==score?0:score;
+                    for(int k=0;k<stars.length;k++){
+                        stars[k].setText(k<rating[0]?"★":"☆");
+                        stars[k].setSelected(k+1==rating[0]);
+                        stars[k].setActivated(k<rating[0]);
+                    }
+                    update.run();
+                });
             }
+        }
+        send.setOnClickListener(v->{
+            if(!send.isEnabled()||(crash&&!consent.isChecked()))return;
+            String body=message.getText().toString().trim();
+            int score=rating[0];
+            if(!crash&&body.isEmpty()&&score==0)return;
+            if(!crash)for(Button star:stars)star.setEnabled(false);
             send.setEnabled(false);
             cancel.setEnabled(false);
             dialog.setCancelable(false);
@@ -89,7 +140,8 @@ final class Feedback {
             status.setVisibility(android.view.View.VISIBLE);
             status.setText(R.string.feedback_sending);
             new Thread(()->{
-                int code=submit(body,report);
+                int code=submit(body,report,score);
+                if(code==201&&!crash&&!survey)FeedbackSchedule.sent(host.getApplicationContext());
                 host.runOnUiThread(()->{
                     if(host.isFinishing()||host.isDestroyed()||!dialog.isShowing())return;
                     if(code==201){
@@ -101,7 +153,8 @@ final class Feedback {
                         message.setEnabled(true);
                         consent.setEnabled(true);
                         cancel.setEnabled(true);
-                        send.setEnabled(true);
+                        if(!crash)for(Button star:stars)star.setEnabled(true);
+                        update.run();
                         scroll.post(()->scroll.fullScroll(android.view.View.FOCUS_DOWN));
                     }
                 });
@@ -109,11 +162,11 @@ final class Feedback {
         });
     }
 
-    private static int submit(String text,String report){
+    private static int submit(String text,String report,int rating){
         HttpsURLConnection http=null;
         try{
             byte[] data=new JSONObject().put("kind",report==null?"feedback":"crash")
-                .put("message",text).put("details",report).put("consent",true)
+                .put("rating",rating==0?null:rating).put("message",text).put("details",report).put("consent",true).put("retentionDays",90)
                 .toString().getBytes(StandardCharsets.UTF_8);
             http=(HttpsURLConnection)new URL(ENDPOINT).openConnection();
             http.setInstanceFollowRedirects(false);

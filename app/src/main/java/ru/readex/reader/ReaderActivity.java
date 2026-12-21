@@ -194,6 +194,7 @@ public class ReaderActivity extends Surface {
                             ("1".equals(uri.getQueryParameter("prepared"))?" (prepared FB2)":"")+
                             ("1".equals(uri.getQueryParameter("pageLayout"))?" (cached page layout)":""));
                         readerReady=true;
+                        if(readerForeground&&surveyStart==0)surveyStart=SystemClock.uptimeMillis();
                         showReadingNotice();
                         if(getIntent().hasExtra(RECENT_BOOKS))
                             web.evaluateJavascript("document.getElementById('recent-books').hidden=false",null);
@@ -1089,7 +1090,12 @@ public class ReaderActivity extends Surface {
         r.setResponseHeaders(Collections.singletonMap("Cache-Control","no-store"));return r;
     }
     private WebResourceResponse fail(int code){return new WebResourceResponse("text/plain","utf-8",code,"Unavailable",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));}
+    private long surveyStart;
     @Override protected void onPause(){
+        if(surveyStart!=0){
+            FeedbackSchedule.read(this,SystemClock.uptimeMillis()-surveyStart);
+            surveyStart=0;
+        }
         CloudSyncJob.readerVisible(false);
         readerForeground=false;
         if(brightness!=null)brightness.cancelTransition();
@@ -1115,6 +1121,7 @@ public class ReaderActivity extends Surface {
         CloudSyncJob.readerVisible(true);
         refreshAppearance();
         readerForeground=true;
+        if(readerReady)surveyStart=SystemClock.uptimeMillis();
         showReadingNotice();
         syncReadingClock();
         openingSettings=false;

@@ -1,0 +1,9 @@
+<resources>
+    <string name="support_tapex">Support Tapex</string>
+    <string name="support_intro">If you enjoy Tapex, you can support its development. All features are free.</string>
+    <string name="support_cloudtips">CloudTips</string>
+    <string name="support_lava">Lava.top</string>
+    <string name="support_solana">Wallet on the Solana network</string>
+    <string name="support_copy">Copy address</string>
+    <string name="support_manual_copy">Select the address and copy it manually.</string>
+</resources>

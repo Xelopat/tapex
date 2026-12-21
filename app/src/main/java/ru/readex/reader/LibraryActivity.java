@@ -792,10 +792,8 @@ public class LibraryActivity extends Surface {
     }
     private void syncUpdateBadge(){
         boolean available=hasAppUpdate();
-        boolean news=ReaderNews.unread(this);
-        updateBadge.setVisibility(available||news?View.VISIBLE:View.GONE);
+        updateBadge.setVisibility(available?View.VISIBLE:View.GONE);
         String label=getString(available?R.string.library_settings_update_available:R.string.library_settings);
-        if(news)label+=", "+getString(R.string.tapex_news_unread);
         librarySettings.setContentDescription(label);
         librarySettings.setTooltipText(label);
     }
@@ -2654,7 +2652,7 @@ public class LibraryActivity extends Surface {
         if(appearance!=previous&&visibleSettings!=null)visibleSettings.refreshTheme();
     }
 
-    private final class LibrarySettings {
+    final class LibrarySettings {
         private final LinearLayout form=new LinearLayout(LibraryActivity.this);
         private final ScrollView scroll=new ScrollView(LibraryActivity.this);
         private final android.app.Dialog panel;
@@ -2752,13 +2750,16 @@ public class LibraryActivity extends Surface {
             }
             if(page==R.string.library_settings||page==R.string.book_sources)panel.dismiss();
             else if(page==R.string.library_grouping)showLayout();
-            else if(page==R.string.open_source_licenses)showApp();
+            else if(page==R.string.open_source_licenses||page==R.string.support_tapex)showApp();
             else if(page==R.string.connected_book_folders&&!sources)showScanSettings();
             else if(sources)showSourcesHome();
             else showHome();
         }
 
-        private void openPage(int title){
+        Button row(int label,Runnable action){return settingsLink(form,label,action);}
+        void divider(){settingsDivider(form);}
+
+        void openPage(int title){
             page=title;
             sheetTitle.setText(title);
             sheetTitle.requestLayout();
@@ -2768,7 +2769,7 @@ public class LibraryActivity extends Surface {
             scroll.scrollTo(0,0);
         }
 
-        private Button link(int title,int icon,Runnable action){
+        Button link(int title,int icon,Runnable action){
             Button row=settingsLink(form,title,action);
             row.setMinHeight(dp(54));
             row.setCompoundDrawablePadding(dp(16));
@@ -2790,10 +2791,6 @@ public class LibraryActivity extends Surface {
                 YearReview.show(LibraryActivity.this,readingStatus,sourceBooks,shareWorker);
             });
             Button app=link(R.string.library_app_settings,R.drawable.library_info,this::showApp);
-            if(ReaderNews.unread(LibraryActivity.this)){
-                app.setText(getString(R.string.library_app_settings)+" ("+getString(R.string.tapex_news_unread)+")");
-                bindAppearance(app,a->app.setTextColor(a.accent));
-            }
             if(hasAppUpdate()){
                 app.setContentDescription(getString(R.string.library_app_settings_update_available));
                 bindAppearance(app,a->app.setTextColor(a.accent));
@@ -2949,37 +2946,28 @@ public class LibraryActivity extends Surface {
             settingsDivider(form);
             whatsNew=settingsLink(form,R.string.app_whats_new,()->{notesOpen=!notesOpen;renderApp();});
             notes=detail();
+            Button support=settingsLink(form,R.string.support_tapex,()->AuthorSupport.open(LibraryActivity.this,this));
+            support.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_support_heart,0,
+                AuthorSupport.OPENS_SITE?R.drawable.support_external:0,0);
+            support.setCompoundDrawablePadding(dp(9));
+            bindAppearance(support,a->{
+                int color=a.dark?0xffffafa5:0xff9b332c;
+                support.setTextColor(color);
+                support.setTypeface(a.typeface,Typeface.BOLD);
+                support.setCompoundDrawableTintList(ColorStateList.valueOf(color));
+                support.setBackground(buttonBackground(a.dark?0x24ff998d:0x12b53730,a.pressed,12));
+            });
+            settingsLink(form,R.string.app_feedback,()->Feedback.show(LibraryActivity.this,null));
+            settingsDivider(form);
             iconToggle=settingsLink(form,R.string.launcher_icon,this::toggleIcons);
             iconChoices=new LinearLayout(LibraryActivity.this);
             iconChoices.setGravity(Gravity.CENTER);
             iconChoices.setPadding(0,0,0,dp(8));
             form.addView(iconChoices,new LinearLayout.LayoutParams(-1,-2));
-            settingsLink(form,R.string.app_feedback,()->Feedback.show(LibraryActivity.this,null));
-            libraryToggle(form,getString(R.string.tapex_news),ReaderNews.enabled(LibraryActivity.this),enabled->{
-                ReaderNews.enable(LibraryActivity.this,enabled);
-                refreshNews();
-                if(enabled)ReaderNews.check(LibraryActivity.this,this::refreshNews);
-            });
-            bulletin=detail();
-            refreshNews();
-            settingsLink(form,R.string.privacy_policy,()->ThirdPartyLicenses.show(LibraryActivity.this,
-                    new ThirdPartyLicenses.Entry(getString(R.string.privacy_policy),"privacy-"+getString(R.string.ui_language_tag)+".txt")));
+            if(!AuthorSupport.OPENS_SITE)settingsLink(form,R.string.tapex_website,this::openWebsite);
             settingsLink(form,R.string.open_source_licenses,this::showLicenses);
             renderIcons();
             renderApp();
-        }
-
-        private TextView bulletin;
-        private void refreshNews(){
-            if(isDestroyed()||isFinishing())return;
-            LibraryActivity host=LibraryActivity.this;
-            String message=ReaderNews.current(host);
-            bulletin.setText(message.isEmpty()?getString(R.string.tapex_news_hint):message);
-            bulletin.setVisibility(ReaderNews.enabled(host)?View.VISIBLE:View.GONE);
-            bulletin.post(()->{
-                if(bulletin.isShown()&&message.equals(ReaderNews.current(host)))ReaderNews.markSeen(host);
-                syncUpdateBadge();
-            });
         }
 
         private void toggleIcons(){
@@ -3033,13 +3021,28 @@ public class LibraryActivity extends Surface {
             }
         }
 
+        void openWebsite(){
+            openExternalPage("https://tapex-reader.ru/");
+        }
+
+        void openExternalPage(String url){
+            try{
+                startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE));
+            }catch(ActivityNotFoundException|SecurityException unavailable){
+                Toast.makeText(LibraryActivity.this,R.string.no_browser,Toast.LENGTH_SHORT).show();
+            }
+        }
+
         private void showLicenses(){
             openPage(R.string.open_source_licenses);
+            settingsLink(form,R.string.privacy_policy,()->ThirdPartyLicenses.show(LibraryActivity.this,
+                    new ThirdPartyLicenses.Entry(getString(R.string.privacy_policy),"privacy-"+getString(R.string.ui_language_tag)+".txt")));
+            settingsLink(form,R.string.tapex_github,()->openExternalPage("https://github.com/Xelopat/tapex"));
             for(ThirdPartyLicenses.Entry entry:ThirdPartyLicenses.entries(LibraryActivity.this))
                 settingsAction(form,entry.name,v->ThirdPartyLicenses.show(LibraryActivity.this,entry));
         }
 
-        private TextView detail(){
+        TextView detail(){
             TextView detail=label("",14,MUTED);
             themedText(detail,MUTED,Typeface.NORMAL);
             detail.setPadding(dp(12),dp(8),dp(12),dp(8));
@@ -3062,10 +3065,8 @@ public class LibraryActivity extends Surface {
             download.setVisibility(newer?View.VISIBLE:View.GONE);
             download.setEnabled(!checking);
             List<String> contents=newer?release.notes(getString(R.string.ui_language_tag)):Collections.emptyList();
-            String notesVersion=contents.isEmpty()?version:release.version;
             if(contents.isEmpty())contents=Arrays.asList(getResources().getStringArray(R.array.app_release_notes));
             whatsNew.setVisibility(contents.isEmpty()?View.GONE:View.VISIBLE);
-            if(!contents.isEmpty())whatsNew.setText(getString(R.string.app_whats_new,notesVersion));
             whatsNew.setSelected(notesOpen);
             notes.setVisibility(notesOpen&&!contents.isEmpty()?View.VISIBLE:View.GONE);
             notes.setText(TextUtils.join("\n\n",contents));
@@ -4242,7 +4243,6 @@ public class LibraryActivity extends Surface {
         CloudSync.prefs(this).registerOnSharedPreferenceChangeListener(cloudChanged);
         if(CloudSync.prefs(this).contains(CloudSync.TYPE)||!cloudBooks.isEmpty()||!cloudCopies.isEmpty())refreshCloud();
         CloudSync.onLibrary(this,()->resumed&&!readerInFlight);
-        ReaderNews.check(this,()->{if(!isFinishing()&&!isDestroyed())syncUpdateBadge();});
         winter.refresh();
         winter.resume(hasWindowFocus());
         refreshTransferredState();
@@ -4481,6 +4481,12 @@ public class LibraryActivity extends Surface {
         if(code==READ_BOOK){
             readerInFlight=false;
             CloudSync.bookClosed();
+            if(result!=ReaderActivity.RECENT_BOOK_RESULT && result!=ReaderActivity.NEXT_VOLUME_RESULT)
+                main.postDelayed(()->{
+                    if(resumed&&!readerInFlight&&pendingNextVolume==null&&!isFinishing()&&!isDestroyed()
+                            &&hasWindowFocus()&&openingBook.getVisibility()!=View.VISIBLE)
+                        FeedbackSchedule.offer(this);
+                },650);
             hideOpeningBook();
             readingSession.enter(null);
         }

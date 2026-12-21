@@ -190,7 +190,7 @@
     <string name="notes_book_unavailable">Книга недоступна</string>
     <string name="notes_page">стр. %1$d</string>
     <string name="privacy_policy">Политика конфиденциальности</string>
-    <string name="open_source_licenses">Лицензии</string>
+    <string name="open_source_licenses">Политика и лицензии</string>
     <string name="font_licenses">Шрифты</string>
     <string name="license_read_failed">Не удалось открыть текст лицензии</string>
     <string name="app_name">Tapex</string>
@@ -228,7 +228,7 @@
     <string name="library_app_settings">О приложении</string>
     <string name="library_app_settings_update_available">О приложении, доступно обновление</string>
     <string name="app_version">Версия %1$s</string>
-    <string name="app_whats_new">Что нового в %1$s</string>
+    <string name="app_whats_new">Что нового</string>
     <string name="check_for_app_updates">Проверить обновления</string>
     <string name="checking_for_app_updates">Проверяем сайт «Tapex»…</string>
     <string name="app_up_to_date">Установлена актуальная версия %1$s.</string>
@@ -1043,20 +1043,19 @@
     <string name="help_data">ZIP позволяет перенести выбранные данные вручную. Google Диск подключается отдельно. Чтобы передавать сами файлы книг, включи их в настройках синхронизации.</string>
     <string name="all_folder_count">Исключённые папки (%1$d)</string>
     <string name="help_auto">Открой «Ещё» и выбери «Автопрокрутка». Нажми ещё раз, чтобы остановить прокрутку.</string>
-    <string name="app_feedback">Обратная связь</string>
-    <string name="tapex_news">Новости от разработчика</string>
-    <string name="tapex_news_unread">есть новости</string>
-    <string name="tapex_news_hint">Здесь появится сообщение разработчика. Проверяем при открытии библиотеки, не чаще раза в сутки.</string>
+    <string name="tapex_website">Сайт Tapex</string>
+    <string name="feedback_rate">Как тебе Tapex?</string>
+    <string name="feedback_stars">%1$d из 5</string>
+    <string name="feedback_skip">Пропустить</string>
+    <string name="app_feedback">Написать разработчику</string>
     <string name="feedback_crash">Произошёл сбой</string>
     <string name="feedback_crash_hint">Можно отправить отчёт разработчику. Вот что в него войдёт.</string>
     <string name="feedback_crash_message">Что произошло? Необязательно</string>
-    <string name="feedback_message">Что понравилось или помешало читать?</string>
-    <string name="feedback_info">Сообщение увидят только администраторы Tapex. Храним до 30 дней. Не указывай личные данные.</string>
-    <string name="feedback_agree">Хочу отправить отзыв разработчику для улучшения Tapex</string>
-    <string name="feedback_agree_crash">Хочу отправить отчёт и комментарий для исправления ошибки</string>
+    <string name="feedback_message">Что добавить или исправить?</string>
+    <string name="feedback_info">Только для разработчика. Храним до 90 дней. Не указывай личные данные.</string>
+    <string name="feedback_agree_crash">Разрешаю отправить отчёт и комментарий</string>
     <string name="feedback_send">Отправить</string>
     <string name="feedback_discard">Не отправлять</string>
-    <string name="feedback_required">Напиши сообщение</string>
     <string name="feedback_sending">Отправляем…</string>
     <string name="feedback_sent">Спасибо! Сообщение отправлено</string>
     <string name="feedback_later">Слишком много сообщений. Попробуй позже.</string>
@@ -1085,4 +1084,8 @@
     <string name="text_search_progress">Проверено %1$d из %2$d. Найдено %3$d</string>
     <string name="text_search_skipped">Пропущено или не полностью проверено: %1$d</string>
     <string name="net_use_for_covers">Отправлять названия книг в этот каталог при поиске обложек (HTTPS)</string>
+    <string name="tapex_github">Исходный код на GitHub</string>
+    <string name="help_library_search">Если помнишь только фразу, введи её в поиск библиотеки и выбери «В тексте книг». Коснись отрывка, чтобы открыть его в книге.</string>
+    <string name="help_archive">Чтобы спрятать книгу без удаления файла, выбери «В архив» в меню книги. Чтобы вернуть её, открой «Все книги» → «Архив» и выбери «Вернуть из архива».</string>
+    <string name="help_customize_selection">Чтобы поменять кнопки выделения, нажми на три точки рядом с кавычками и выбери «Настроить панель». Перетаскивай команды между разделами, в том числе из «Скрыто».</string>
 </resources>
