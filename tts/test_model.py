@@ -33,6 +33,17 @@ class GestureTests(unittest.TestCase):
         self.assertGreater(um[8, ROUND] - am[8, ROUND], .4)
         self.assertLess(abs(um[-1, ROUND] - am[-1, ROUND]), .02)
 
+    def test_same_phone_can_reverse_lip_motion(self):
+        # Same /m/ and timing. Swap only the surrounding vowels.
+        amu = trajectory("а м у")[8:16]
+        uma = trajectory("у м а")[8:16]
+        for middle in (amu, uma):
+            self.assertGreater(middle[3, SEAL], .98)
+        self.assertGreater(amu[-1, ROUND] - amu[0, ROUND], .5)
+        self.assertGreater(uma[0, ROUND] - uma[-1, ROUND], .5)
+        self.assertGreater(amu[0, FRONT] - uma[0, FRONT], .1)
+        self.assertGreater(uma[-1, FRONT] - amu[-1, FRONT], .1)
+
     def test_pause_blocks_both_directions(self):
         torch.testing.assert_close(trajectory("м . а", 2)[:2], trajectory("м . у", 2)[:2])
         torch.testing.assert_close(trajectory("а . м", 2)[-2:], trajectory("у . м", 2)[-2:])
