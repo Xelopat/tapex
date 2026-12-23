@@ -582,11 +582,9 @@
     <string name="speech_choose">Use voice</string>
     <string name="speech_offline">On device</string>
     <string name="speech_engine">Speech engine</string>
-    <string name="speech_local">Tapex · Russian (experimental)</string>
     <string name="speech_denis">Tapex · Denis (offline)</string>
     <string name="speech_denis_info">Russian voice based on Piper Denis. Text stays on your device. Digits and Latin letters are read individually.</string>
     <string name="speech_local_sample" translatable="false">Утром над рекой поднялся туман. Солнце медленно освещало дальний берег.</string>
-    <string name="speech_local_info">This voice runs offline on your device. It still sounds mechanical and may stress the wrong syllable. Digits and Latin letters are read individually.</string>
     <string name="speech_local_language">The Tapex voice only supports Russian. Choose a different engine in the read-aloud settings.</string>
     <string name="speech_loading">Finding voices…</string>
     <string name="speech_variant">Voice %1$d</string>

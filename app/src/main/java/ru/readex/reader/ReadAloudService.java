@@ -402,7 +402,7 @@ public final class ReadAloudService extends Service {
         main.postDelayed(speechTimeout,120_000);
         if(speech==null){
             String id=utterance;
-            local.start(this,engineName,synthesizing,next.text,SpeechSettings.rate(this),SpeechSettings.pitch(this),timing->{
+            local.start(this,synthesizing,next.text,SpeechSettings.rate(this),timing->{
                 if(timing==null){progress.onError(id);return;}
                 synthesizingTiming=timing;
                 progress.onDone(id);

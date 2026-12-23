@@ -45,14 +45,26 @@ final class DenisVoice {
         session=null;
     }
 
+    private static void writeHeader(FileOutputStream out,int frames) throws IOException {
+        int bytes=frames*2;
+        ByteBuffer header=ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN);
+        header.putInt(0x46464952).putInt(36+bytes).putInt(0x45564157); // RIFF, WAVE
+        header.putInt(0x20746d66).putInt(16).putShort((short)1).putShort((short)1); // PCM mono
+        header.putInt(HZ).putInt(HZ*2).putShort((short)2).putShort((short)16);
+        header.putInt(0x61746164).putInt(bytes); // data
+        out.write(header.array());
+    }
+
     static synchronized SpeechTiming render(Context context,String text,int rate,File file) throws IOException {
         SpeechTiming timing=new SpeechTiming();
         timing.sampleRate(HZ);
         int frames=0;
         float speed=Math.max(.5f,Math.min(3f,rate/100f));
-        float[] controls={.50f,1.05f/speed,.24f};
+        // Avoid squeezing consonants too much on faster settings.
+        float length=speed<=1?1.05f/speed:1.05f/(1+.85f*(speed-1));
+        float[] controls={.58f,length,.31f};
         try(FileOutputStream out=new FileOutputStream(file)){
-            ArticulatoryVoice.header(out,0,HZ);
+            writeHeader(out,0);
             OrtEnvironment env=OrtEnvironment.getEnvironment();
             if(session==null)session=open(context,env);
             for(DenisInput part:DenisInput.split(text)){
@@ -67,7 +79,9 @@ final class DenisVoice {
                     inputs.put("scales",scales);
                     try(OrtSession.Result result=session.run(inputs)){
                         if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
-                        FloatBuffer audio=((OnnxTensor)result.get(0)).getFloatBuffer();
+                        FloatBuffer samples=((OnnxTensor)result.get(0)).getFloatBuffer();
+                        float[] audio=new float[samples.remaining()];
+                        samples.get(audio);
                         FloatBuffer durations=((OnnxTensor)result.get(1)).getFloatBuffer();
                         int cursor=0;
                         for(int i=0;i<ids.length;i++){
@@ -78,10 +92,17 @@ final class DenisVoice {
                             // The decoder upsamples one alignment frame into 256 samples.
                             frames+=256*Math.round(durations.get(i));
                         }
-                        float peak=.05f;
-                        for(int i=0;i<audio.limit();i++)peak=Math.max(peak,Math.abs(audio.get(i)));
-                        ByteBuffer pcm=ByteBuffer.allocate(2*audio.limit()).order(ByteOrder.LITTLE_ENDIAN);
-                        while(audio.hasRemaining())pcm.putShort((short)(audio.get()*27700/peak));
+                        // Gentle treble lift before peak normalization for consonant detail.
+                        float peak=.05f,low=0;
+                        for(int i=0;i<audio.length;i++){
+                            float y=audio[i];
+                            low+=.35f*(y-low);
+                            y+=.58f*(y-low);
+                            audio[i]=y;
+                            peak=Math.max(peak,Math.abs(y));
+                        }
+                        ByteBuffer pcm=ByteBuffer.allocate(2*audio.length).order(ByteOrder.LITTLE_ENDIAN);
+                        for(float y:audio)pcm.putShort((short)(y*27700/peak));
                         out.write(pcm.array());
                     }
                 }
@@ -92,7 +113,7 @@ final class DenisVoice {
             }
             if(out.getChannel().position()!=44+2L*frames)throw new IOException("Unexpected voice alignment");
             out.getChannel().position(0);
-            ArticulatoryVoice.header(out,frames*2,HZ);
+            writeHeader(out,frames);
         }catch(OrtException e){throw new IOException(e);}
         return timing;
     }

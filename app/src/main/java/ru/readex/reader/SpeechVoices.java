@@ -46,13 +46,12 @@ final class SpeechVoices {
         this.summary=summary;
         engine=SpeechSettings.engine(host);
         voice=SpeechSettings.voice(host);
-        label=prefs.getString("voiceLabel","");
+        label=engine.isEmpty()?"":prefs.getString("voiceLabel","");
         showLabel();
     }
 
     private void showLabel(){
         if(LocalSpeechJob.DENIS.equals(engine))summary.setText(R.string.speech_denis);
-        else if(LocalSpeechJob.ENGINE.equals(engine))summary.setText(R.string.speech_local);
         else summary.setText(label.isEmpty()?systemLabel():label);
     }
 
@@ -74,7 +73,6 @@ final class SpeechVoices {
         Map<String,String> names=new LinkedHashMap<>();
         names.put("",systemLabel());
         if(DenisVoice.AVAILABLE)names.put(LocalSpeechJob.DENIS,host.getString(R.string.speech_denis));
-        names.put(LocalSpeechJob.ENGINE,host.getString(R.string.speech_local));
         for(ResolveInfo info:host.getPackageManager().queryIntentServices(
                 new Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE),0)){
             if(!info.serviceInfo.exported)continue;
@@ -86,50 +84,49 @@ final class SpeechVoices {
             names.values().toArray(new String[0]),packages.indexOf(engine),(dialog,index)->{
                 dialog.dismiss();
                 if(index==0){engine=voice=label="";showLabel();changed.run();}
-                else if(LocalSpeechJob.internal(packages.get(index)))localVoice(packages.get(index));
+                else if(LocalSpeechJob.internal(packages.get(index)))localVoice();
                 else probe(packages.get(index),names.get(packages.get(index)));
             }).setNegativeButton(android.R.string.cancel,null).show();
     }
 
-    private void localVoice(String id){
-        boolean denis=LocalSpeechJob.DENIS.equals(id);
-        if(!VoicePacks.ready(host,denis)){
-            int mb=denis?(VoicePacks.ready(host,false)?64:85):22;
-            picker=host.dialog().setTitle(denis?R.string.speech_denis:R.string.speech_local)
+    private void localVoice(){
+        if(!VoicePacks.ready(host)){
+            int mb=VoicePacks.downloadMb(host);
+            picker=host.dialog().setTitle(R.string.speech_denis)
                 .setMessage(host.getString(R.string.speech_pack,mb))
                 .setNegativeButton(android.R.string.cancel,null)
-                .setPositiveButton(R.string.speech_download,(d,i)->download(id,denis)).show();
+                .setPositiveButton(R.string.speech_download,(d,i)->download()).show();
             return;
         }
-        picker=host.dialog().setTitle(denis?R.string.speech_denis:R.string.speech_local)
-            .setMessage(denis?R.string.speech_denis_info:R.string.speech_local_info)
+        picker=host.dialog().setTitle(R.string.speech_denis)
+            .setMessage(R.string.speech_denis_info)
             .setNegativeButton(android.R.string.cancel,null)
             .setNeutralButton(R.string.speech_listen,null)
             .setPositiveButton(android.R.string.ok,(dialog,which)->{
-                engine=id;
+                engine=LocalSpeechJob.DENIS;
                 voice=label="";
                 showLabel();
                 changed.run();
             }).setOnDismissListener(dialog->preview.stop()).show();
         Button sample=picker.getButton(AlertDialog.BUTTON_NEUTRAL);
-        sample.setOnClickListener(v->listen.sample(sample,id,""));
+        sample.setOnClickListener(v->listen.sample(sample,LocalSpeechJob.DENIS,""));
     }
 
-    private void download(String id,boolean denis){
+    private void download(){
         int token=++generation;
-        picker=host.dialog().setTitle(denis?R.string.speech_denis:R.string.speech_local)
+        picker=host.dialog().setTitle(R.string.speech_denis)
             .setMessage("0 %").setNegativeButton(android.R.string.cancel,null).show();
         AlertDialog loading=picker;
         Thread worker=new Thread(()->{
             try{
-                VoicePacks.install(host.getApplicationContext(),denis,percent->main.post(()->{
+                VoicePacks.install(host.getApplicationContext(),percent->main.post(()->{
                     if(token==generation&&loading.isShowing())loading.setMessage(
                         percent<0?host.getString(R.string.speech_index):percent+" %");
                 }));
                 main.post(()->{
                     if(token!=generation||!loading.isShowing())return;
                     loading.dismiss();
-                    localVoice(id);
+                    localVoice();
                 });
             }catch(java.io.IOException|RuntimeException failure){
                 main.post(()->{

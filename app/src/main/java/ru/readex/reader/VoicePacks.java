@@ -22,14 +22,18 @@ final class VoicePacks {
     private static final int ACCENTS=20954156,YO=548914;
     static File index(Context c){return new File(c.getNoBackupFilesDir(),"stress-v1.bin");}
     static File model(Context c){return new File(c.getNoBackupFilesDir(),"denis-v1.onnx");}
-    static boolean ready(Context c,boolean neural){
-        return index(c).length()==RussianStress.SIZE&&(!neural||model(c).length()==MODEL_BYTES+56);
+    static boolean ready(Context c){return downloadMb(c)==0;}
+
+    static int downloadMb(Context c){
+        int dict=index(c).length()==RussianStress.SIZE?0:ACCENTS+YO;
+        int voice=model(c).length()==MODEL_BYTES+56?0:MODEL_BYTES;
+        return (dict+voice+999999)/1000000;
     }
 
-    static synchronized void install(Context c,boolean neural,IntConsumer progress) throws IOException {
+    static synchronized void install(Context c,IntConsumer progress) throws IOException {
         boolean dictionary=index(c).length()!=RussianStress.SIZE;
         int base=dictionary?ACCENTS+YO:0;
-        int total=base+(neural&&model(c).length()!=MODEL_BYTES+56?MODEL_BYTES:0);
+        int total=base+(model(c).length()!=MODEL_BYTES+56?MODEL_BYTES:0);
         File tmp=c.getCacheDir();
         OkHttpClient client=new OkHttpClient.Builder().followSslRedirects(false)
             .connectTimeout(15,TimeUnit.SECONDS).readTimeout(40,TimeUnit.SECONDS).build();
@@ -46,7 +50,7 @@ final class VoicePacks {
                 publish(table,index(c));
             }finally{accents.delete();yo.delete();table.delete();}
         }
-        if(neural&&!ready(c,true)){
+        if(!ready(c)){
             File voice=new File(tmp,"voice-denis.part");
             try{
                 fetch(client,VOICE,voice,MODEL_BYTES,

@@ -11,9 +11,8 @@ import java.util.Locale;
 
 /** One cancellable render at a time per client. Ownership of the file passes to the callback. */
 final class LocalSpeechJob {
-    static final String ENGINE="internal:articulatory-ru";
     static final String DENIS="internal:denis-ru";
-    static boolean internal(String name){return ENGINE.equals(name)||DENIS.equals(name);}
+    static boolean internal(String name){return DenisVoice.AVAILABLE&&DENIS.equals(name);}
 
     static void applyPitch(MediaPlayer player,int pitch){
         if(pitch==100)return;
@@ -36,21 +35,19 @@ final class LocalSpeechJob {
     private final Handler main=new Handler(Looper.getMainLooper());
     private Thread active;
 
-    void start(Context context,String engine,File file,String text,int rate,int pitch,Result callback){
+    void start(Context context,File file,String text,int rate,Result callback){
         cancel();
-        boolean neural=DENIS.equals(engine);
-        if(neural)main.removeCallbacks(unload);
+        main.removeCallbacks(unload);
         active=new Thread(()->{
             Thread worker=Thread.currentThread();
             SpeechTiming result;
             try{
                 RussianStress.open(VoicePacks.index(context));
-                result=neural?DenisVoice.render(context,text,rate,file):
-                    ArticulatoryVoice.render(text,rate,pitch,file);
+                result=DenisVoice.render(context,text,rate,file);
             }catch(IOException|RuntimeException ex){
                 result=null;
             }finally{
-                if(neural)main.postDelayed(unload,60_000);
+                main.postDelayed(unload,60_000);
             }
             SpeechTiming timing=result;
             main.post(()->{

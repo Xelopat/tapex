@@ -49,7 +49,7 @@ final class SpeechPreview {
             .setAudioAttributes(attributes).setWillPauseWhenDucked(true)
             .setOnAudioFocusChangeListener(change->{if(change<0)finish(token,0);},main).build();
         if(LocalSpeechJob.internal(pkg)){
-            previewLocal(token,attributes,rate,pitch,pkg);
+            previewLocal(token,attributes,rate,pitch);
             return;
         }
         String resolved=SpeechSettings.resolve(host,pkg);
@@ -77,14 +77,14 @@ final class SpeechPreview {
         }),resolved.isEmpty()?null:resolved);
     }
 
-    private void previewLocal(int token,AudioAttributes attributes,int rate,int pitch,String pkg){
+    private void previewLocal(int token,AudioAttributes attributes,int rate,int pitch){
         String text=host.getIntent().getStringExtra("speechText");
         if(text==null||text.isEmpty()||!LocalSpeechJob.supports(host.getIntent().getStringExtra("speechLanguage"))
                 ||!java.util.regex.Pattern.compile("[а-яА-ЯёЁ]").matcher(text).find())
             text=host.getString(R.string.speech_local_sample);
         try{clip=File.createTempFile("voice-preview-",".wav",host.getCacheDir());}
         catch(IOException e){finish(token,R.string.prepare_speech_audio_failed);return;}
-        local.start(host.getApplicationContext(),pkg,clip,text,rate,pitch,timing->{
+        local.start(host.getApplicationContext(),clip,text,rate,timing->{
             if(timing==null){finish(token,R.string.speak_text_failed);return;}
             try(FileInputStream input=new FileInputStream(clip)){
                 player=new MediaPlayer();
@@ -96,7 +96,7 @@ final class SpeechPreview {
                         finish(token,R.string.speak_text_failed);return;
                     }
                     p.start();
-                    if(LocalSpeechJob.DENIS.equals(pkg))LocalSpeechJob.applyPitch(p,pitch);
+                    LocalSpeechJob.applyPitch(p,pitch);
                 });
                 player.setOnCompletionListener(p->finish(token,0));
                 player.setOnErrorListener((p,what,extra)->{finish(token,R.string.speech_playback_failed);return true;});

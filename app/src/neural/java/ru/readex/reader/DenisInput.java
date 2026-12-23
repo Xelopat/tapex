@@ -32,7 +32,7 @@ final class DenisInput {
         DenisInput part=new DenisInput();
         Phone previous=null;
         boolean space=false;
-        for(Phone p:RussianSpeech.plan(text,100)){
+        for(Phone p:RussianSpeech.plan(text)){
             if(p.sound==' '){
                 if(p.punctuation!=0&&part.size>2){
                     part.emit(p.punctuation=='?'?13:p.punctuation=='!'?4:p.punctuation==','?8:10);
@@ -63,10 +63,9 @@ final class DenisInput {
             int id=IDS[LETTERS.indexOf(p.sound)];
             if(p.sound=='а'&&(!p.accent||p.weak))id=14;
             if(p.sound=='о'&&previous!=null&&previous.soft)id=85;
-            if(p.sound=='и'&&(p.weak||previous!=null&&previous.vowel()))id=74;
+            if(p.sound=='и'&&(previous==null||previous.vowel()||previous.sound=='й')&&!p.accent)id=74;
+            if(p.sound=='и'&&p.weak&&p.start>=0)id=74;
             part.emit(id);
-            // A single tap is often swallowed in the /tr/ cluster by this voice.
-            if(p.sound=='р'&&previous!=null&&previous.sound=='т')part.emit(id);
             if(p.soft&&p.sound!='й'&&p.sound!='щ')part.emit(119);
             previous=p;
         }

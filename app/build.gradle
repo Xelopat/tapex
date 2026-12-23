@@ -67,7 +67,7 @@ android {
         res.srcDir supportSource(!websiteSigner.isEmpty()) + '/res'
     }
     sourceSets.main {
-        java.srcDir(neural ? 'src/neural/java' : 'src/formant/java')
+        java.srcDir(neural ? 'src/neural/java' : 'src/systemOnly/java')
         if (neural) {
             assets.srcDir('src/neural/assets')
         }

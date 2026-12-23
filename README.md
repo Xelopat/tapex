@@ -76,7 +76,7 @@
 
 ## Как устроен проект
 
-- [`app/src/main/java/ru/readex/reader`](app/src/main/java/ru/readex/reader) — приложение на Java. Здесь библиотека, индекс файлов, настройки, сохранение позиции, управление чтением, системная озвучка и [экспериментальный русский голос Tapex](docs/local-tts.md).
+- [`app/src/main/java/ru/readex/reader`](app/src/main/java/ru/readex/reader) — приложение на Java. Здесь библиотека, индекс файлов, настройки, сохранение позиции, управление чтением, системная озвучка и [локальный голос «Денис»](docs/local-tts.md).
 - [`app/src/main/assets`](app/src/main/assets) — экран чтения в Android WebView. HTML, CSS и JavaScript отвечают за вёрстку, разбиение на страницы, выделение текста, поиск и просмотр иллюстраций.
 - [`app/src/main/cpp`](app/src/main/cpp) — CHMLib и JNI для чтения CHM.
 - [`third_party/spen-remote-open`](third_party/spen-remote-open) — исходники открытого SDK для управления через S Pen.

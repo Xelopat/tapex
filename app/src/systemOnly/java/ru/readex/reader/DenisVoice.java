@@ -4,7 +4,7 @@ import android.content.Context;
 import java.io.File;
 import java.io.IOException;
 
-/** The standard build has no neural runtime or voice pack. */
+/** Android-only builds exclude the neural runtime. */
 final class DenisVoice {
     static final boolean AVAILABLE=false;
     static void release(){}

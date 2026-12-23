@@ -37,7 +37,8 @@ final class SpeechSettings {
 
     static String engine(Context context){
         String name=prefs(context).getString("engine","");
-        return !DenisVoice.AVAILABLE&&LocalSpeechJob.DENIS.equals(name)?LocalSpeechJob.ENGINE:name;
+        // Never pass a removed or unavailable internal voice ID to Android TTS.
+        return name.startsWith("internal:")&&!LocalSpeechJob.internal(name)?"":name;
     }
     static String voice(Context context){return prefs(context).getString("voice","");}
     static String resolve(Context context,String preference){
