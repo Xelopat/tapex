@@ -1,0 +1,19 @@
+# Recordings, derived features, checkpoints, exports and local speaker profiles
+/data/
+/runs/
+/exports/
+/profiles/
+.venv/
+*.wav
+*.flac
+*.mp3
+*.ogg
+*.npy
+*.npz
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+*.onnx.data
+*.bin
