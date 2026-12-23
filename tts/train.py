@@ -24,7 +24,7 @@ def sample(root, record, device):
     return wave, mel.to(device), prosody.to(device)
 
 
-def acoustic_loss(net, align, phrase, speaker, mel, prosody, manual):
+def acoustic_loss(net, align, phrase, speaker, mel, prosody, manual, context=None, focus=0):
     scores = align(phrase.ids, mel)
     if manual:
         lengths = torch.tensor(manual, device=mel.device)
@@ -35,7 +35,8 @@ def acoustic_loss(net, align, phrase, speaker, mel, prosody, manual):
         path_loss = alignment_loss(scores)
     # Never reveal reference stresses to the predictor, including at validation.
     raw = Phrase(phrase.ids, phrase.words, torch.zeros_like(phrase.explicit))
-    out = net(raw, speaker=speaker, durations=lengths)
+    memory = net.paragraph.encode(context) if context else None
+    out = net(raw, speaker=speaker, durations=lengths, memory=memory, focus=focus)
     s = out.stress[phrase.explicit]
     stress_loss = -s.clamp_min(1e-8).log().sum() / max(1, s.numel())
     pitch, energy, voiced = out.prosody.float().unbind(1)
@@ -56,7 +57,8 @@ def clip_loss(models, item, record, speaker, training, rng):
         return spectral_loss(models["wave"](mel[pos:pos + length]), y)
     phrase = parse(record["phones"], mel.device)
     return acoustic_loss(models["acoustic"], models["align"], phrase, speaker,
-                         mel, prosody, record["durations"])
+                         mel, prosody, record["durations"], record.get("context"),
+                         record.get("focus", 0))
 
 
 def composite(state):
@@ -90,7 +92,7 @@ def train(args):
         elif record["split"] == "dev":
             dev[record["speaker"]].append(record)
     code = hashlib.sha256()
-    for name in ("model.py", "articulation.py", "features.py", "corpus.py", "train.py"):
+    for name in ("model.py", "paragraph.py", "articulation.py", "features.py", "corpus.py", "train.py"):
         code.update((Path(__file__).with_name(name)).read_bytes().replace(b"\r\n", b"\n"))
     spec = dict(stage=args.stage, corpus=identity, code=code.hexdigest(), seed=args.seed,
                 accumulation=args.accum, phones=PHONES, speakers=speakers)

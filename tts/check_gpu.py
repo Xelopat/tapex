@@ -9,7 +9,7 @@ def check(device):
     torch.manual_seed(1)
     phrase = "м а́ | м у́ ."
     parse(phrase)
-    record = dict(phones=phrase, durations=[])
+    record = dict(phones=phrase, durations=[], context=("Раз.", "Ма му.", "Три."), focus=1)
     wave = torch.randn(24000) * .04
     mel, prosody = features(wave)
     item = wave, mel.to(device), prosody.to(device)

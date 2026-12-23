@@ -1,4 +1,4 @@
-"""Tapex TTS research model. No pretrained components. Single-phrase API."""
+"""Tapex TTS research model. No pretrained components. One acoustic chunk at a time, optionally sharing paragraph memory."""
 import math
 from dataclasses import dataclass
 
@@ -6,6 +6,7 @@ import torch
 from torch import Tensor, nn
 from torch.nn import functional as F
 
+from paragraph import Memory, Paragraph
 from articulation import AXES, PHONES, VOWELS, Motion, Phrase, parse
 
 SAMPLE_RATE = 24000
@@ -64,6 +65,7 @@ class Acoustic(nn.Module):
         self.boundary = nn.Embedding(2, context)
         self.position = nn.Embedding(256, context)
         self.language = encoder(context, depth)
+        self.paragraph = Paragraph(context)
         self.stress = nn.Linear(context, 1)
         self.speaker = nn.Embedding(speakers, 64)
         self.phone_in = nn.Linear(context + 64 + 2, width)
@@ -77,8 +79,16 @@ class Acoustic(nn.Module):
                                        for i in range(2 * depth)),
                                      nn.LayerNorm(width), nn.Linear(width, MELS))
 
+    def read_paragraph(self, texts, phrases, **controls):
+        """Yield one AcousticOutput per aligned text/phone fragment in reading order."""
+        if len(texts) != len(phrases):
+            raise ValueError("Expected one phonetic phrase per text fragment")
+        memory = self.paragraph.encode(texts)
+        for index, phrase in enumerate(phrases):
+            yield self(phrase, memory=memory, focus=index, **controls)
+
     def forward(self, phrase: Phrase, speaker=0, durations=None, rate=1.,
-                semitones=0., expression=1.) -> AcousticOutput:
+                semitones=0., expression=1., *, memory: Memory | None = None, focus=0) -> AcousticOutput:
         ids = phrase.ids
         if not (.5 <= rate <= 2 and -12 <= semitones <= 12 and 0 <= expression <= 2):
             raise ValueError("Controls outside supported range")
@@ -86,6 +96,10 @@ class Acoustic(nn.Module):
         pos = torch.arange(n, device=ids.device)
         starts = F.pad(phrase.words[1:] != phrase.words[:-1], (1, 0), value=True)
         h = self.language(self.symbol(ids) + self.position(pos) + self.boundary(starts.long()))
+        if memory is not None:
+            h = self.paragraph(h, memory, focus)
+        elif focus:
+            raise ValueError("Missing paragraph memory")
         logits = self.stress(h).squeeze(-1)
         stress = accents(phrase, logits)
         voice = self.speaker(torch.full_like(ids, speaker))
@@ -106,7 +120,7 @@ class Acoustic(nn.Module):
         phase = (torch.arange(len(frame), device=ids.device) - starts_at[frame] + .5) / durations[frame]
         local = torch.stack((phase, (phase * math.pi).sin()), dim=-1)
         pitch, energy, voiced = self.contour(torch.cat((x[frame], local), -1)).unbind(-1)
-        # Pitch is log2 Hz relative to the speaker's reference F0. Energy is normalized.
+        # Pitch is log2 Hz relative to 160 Hz. Energy is normalized.
         prosody = torch.stack((pitch * expression + semitones / 12,
                                energy * expression, voiced.sigmoid()), dim=-1)
         features = torch.cat((x[frame], motion, velocity, prosody, local), -1)

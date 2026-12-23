@@ -12,6 +12,7 @@ import numpy as np
 import torch
 
 from articulation import parse, VOWELS, SOFT
+from paragraph import unmarked
 from model import HOP, SAMPLE_RATE, MAX_FRAMES
 
 HERE = Path(__file__).resolve().parent
@@ -57,13 +58,40 @@ def identifier(value):
     return value
 
 
-def new_speaker(root, speaker, prompts):
+def connect_paragraphs(records):
+    """Keep splits, chapter groups and performers isolated, even for interleaved rows."""
+    grouped = defaultdict(dict)
+    for row in records:
+        name = row.get("paragraph") or ""
+        part, count = row.get("part") or "", row.get("parts") or ""
+        if not (name or part or count):
+            continue  # Older sheets contain independent clips only.
+        if not (name and part.isdecimal() and count.isdecimal()
+                and 1 <= int(part) <= int(count)):
+            raise ValueError(f"Bad paragraph position for {row['id']}")
+        key = (row["speaker"], row["group"], identifier(name))
+        index = int(part) - 1
+        if index in grouped[key]:
+            raise ValueError(f"Duplicate paragraph position: {key}")
+        grouped[key][index] = row
+    for key, block in grouped.items():
+        if (len({r["split"] for r in block.values()}) != 1
+                or any(int(r["parts"]) != len(block) for r in block.values())):
+            raise ValueError(f"Mixed split or incomplete paragraph: {key}")
+        parts = tuple(unmarked(block[i]["text"]) for i in range(len(block)))
+        for index, row in block.items():
+            row["context"] = parts
+            row["focus"] = index
+
+
+def new_speaker(root, speaker, prompts=None):
     folder = root / identifier(speaker)
-    rows = table(prompts)
+    rows = (table(prompts) if prompts else
+            table(HERE / "prompts.tsv") + table(HERE / "paragraphs.tsv"))
     folder.mkdir(parents=True, exist_ok=False)
     rights = dict(source="", terms="", evidence="", **dict.fromkeys(FLAGS, False))
     (folder / "rights.json").write_text(json.dumps(rights, indent=2), encoding="utf-8")
-    keys = ["id", "split", "group", "task", "text", "phones", "durations", "reviewed"]
+    keys = ["id", "split", "group", "task", "text", "paragraph", "part", "parts", "phones", "durations", "reviewed"]
     with (folder / "sheet.tsv").open("x", encoding="utf-8-sig", newline="") as f:
         out = csv.DictWriter(f, fieldnames=keys, delimiter="\t")
         out.writeheader()
@@ -159,6 +187,7 @@ def inspect(root):
     if max(counts) > 2 * min(counts):
         raise ValueError("Unbalanced speakers: training durations differ by more than 2x")
     payload = json.dumps([records, rights], ensure_ascii=False, sort_keys=True).encode()
+    connect_paragraphs(records)
     return records, totals, hashlib.sha256(payload).hexdigest()
 
 
@@ -166,7 +195,7 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--root", type=Path, default=DATA)
     cli.add_argument("--init", metavar="SPEAKER")
-    cli.add_argument("--prompts", type=Path, default=HERE / "prompts.tsv")
+    cli.add_argument("--prompts", type=Path)
     args = cli.parse_args()
     if args.init:
         new_speaker(args.root, args.init, args.prompts)
@@ -175,6 +204,9 @@ if __name__ == "__main__":
         for person, counts in stats.items():
             print(person, {s: round(n * HOP / SAMPLE_RATE, 2) for s, n in counts.items()}, "seconds")
         inventory = args.root / "inventory.json"
-        inventory.write_text(json.dumps(dict(fingerprint=fingerprint, clips=items),
+        # Rebuild derived context from paragraph IDs on read, avoid quadratic output.
+        clips = [{k: v for k, v in row.items() if k not in ("context", "focus")} for row in items]
+        print(sum("context" in row for row in items), "clips with paragraph context")
+        inventory.write_text(json.dumps(dict(fingerprint=fingerprint, clips=clips),
                                          ensure_ascii=False, indent=2), encoding="utf-8")
         print(len(items), "clips,", fingerprint, inventory)
