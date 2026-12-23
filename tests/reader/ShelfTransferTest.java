@@ -324,7 +324,9 @@ public final class ShelfTransferTest extends Instrumentation {
         java.util.concurrent.CountDownLatch disconnected=new java.util.concurrent.CountDownLatch(1);
         runOnMainSync(()->CloudSync.disconnect(context,ok->{if(ok)disconnected.countDown();}));
         check(disconnected.await(20,java.util.concurrent.TimeUnit.SECONDS),"disconnect cloud");
-        check(!prefs.contains("auth")&&!prefs.contains(CloudSync.TYPE)&&!prefs.contains(CloudData.WORDS)
+        check(!prefs.contains("auth")&&!prefs.contains(CloudSync.TYPE)&&!prefs.contains("account")
+            &&!CloudSyncJob.enabled(prefs)&&!prefs.contains(CloudSyncJob.PENDING)
+            &&prefs.getBoolean(CloudData.WORDS,false)
             &&prefs.contains("last-scope")&&id.equals(prefs.getString("device",null))
             &&baseWords.equals(prefs.getString("base-words",null)),"disconnect forgets credentials but retains replica baseline");
         prefs.edit().remove("base-words").apply();
@@ -816,6 +818,56 @@ public final class ShelfTransferTest extends Instrumentation {
     private static void check(boolean ok,String message){
         if(!ok)throw new AssertionError(message);
     }
+    private static void exportSelection(Context context) throws Exception {
+        File local=new File(context.getFilesDir(),"opened-books/"+UUID.randomUUID()+".fb2");
+        Book missing=new Book(local.getName(),local.getAbsolutePath());
+        check(BookIndex.missingLocalCopy(context,missing),"absent private import must not remain on shelf");
+        check(!BookIndex.missingLocalCopy(context,new Book("SD.fb2","/storage/absent-card/SD.fb2")),
+            "unmounted external storage is not a confirmed deletion");
+        check(!BookIndex.missingLocalCopy(context,new Book("SAF.fb2","content://downloads/saf.fb2")),
+            "a revoked URI is not a deletion");
+        Book visible=new Book("Visible.fb2","/sdcard/Books/Visible.fb2");
+        Book hidden=new Book("Private.pdf","/sdcard/Download/Private.pdf");
+        Book archived=new Book("Archive.epub","/sdcard/Books/Archive.epub");
+        android.content.SharedPreferences storage=context.getSharedPreferences("qa-delete-modes",0);
+        String digest=String.join("",Collections.nCopies(64,"a"));
+        JSONObject remote=new JSONObject().put("downloadable",true);
+        storage.edit().clear().putString(CloudSync.TYPE,CloudSync.GOOGLE).putBoolean(CloudLibrary.LIST,true)
+            .putString(CloudLibrary.INVENTORY,new JSONObject().put(digest,remote).toString())
+            .putString(CatalogState.KNOWN,new JSONObject().put(visible.readerId(),digest).toString()).apply();
+        List<Book> one=Collections.singletonList(visible);
+        check(CloudStorage.syncedDigest(storage,one,new JSONObject()).isEmpty(),"account alone is not a second file");
+        storage.edit().putStringSet(CloudLibrary.SYNCED,Collections.singleton(CloudLibrary.stamp(visible))).apply();
+        check(digest.equals(CloudStorage.syncedDigest(storage,one,new JSONObject())),"local and Drive show choices");
+        remote.put("downloadable",false);
+        storage.edit().putString(CloudLibrary.INVENTORY,new JSONObject().put(digest,remote).toString()).apply();
+        check(CloudStorage.syncedDigest(storage,one,new JSONObject()).isEmpty(),"list-only requires no deletion submenu");
+        storage.edit().clear().apply();
+        Map<String,Book> inventory=new LinkedHashMap<>();
+        for(Book b:Arrays.asList(visible,hidden,archived))inventory.put(b.identity,b);
+        LibraryShelves shelves=new LibraryShelves(context);
+        shelves.archive.add(archived.identity);
+        shelves.save();
+        try{
+            LibraryTransfer.ExportScope scope=new LibraryTransfer.ExportScope(context,inventory,null);
+            check(scope.selected(null).equals(Collections.singletonList(visible)),"ZIP defaults to shelf only");
+            check(scope.outside.contains(hidden.identity)&&scope.archived.contains(archived.identity),"ZIP explains exclusions");
+            List<String> all=new ArrayList<>(inventory.keySet());
+            check(scope.selected(all).size()==3&&scope.selected(null).size()==1,"explicit all does not change default");
+            List<String> explicit=Arrays.asList(hidden.identity,archived.identity);
+            check(new LibraryTransfer.ExportScope(context,inventory,explicit).selected(null)
+                .equals(Arrays.asList(hidden,archived)),"explicit selection preserved");
+            URL url=new URL("https://example.org/book.epub");
+            Opds.Edition withImages=new Opds.Edition(url,"epub","EPUB (with images)");
+            Opds.Edition without=new Opds.Edition(url,"epub","EPUB (no images)");
+            check(withImages.priority()<without.priority()&&without.description()==R.string.net_plain,
+                "catalog ranks illustrated EPUB above plain edition");
+        }finally{
+            shelves.archive.remove(archived.identity);
+            shelves.save();
+        }
+    }
+
     private static Book fixture(File root,String name,String text) throws Exception{
         File file=new File(root,name+".txt");
         Files.write(file.toPath(),text.getBytes("UTF-8"));
@@ -1327,6 +1379,7 @@ public final class ShelfTransferTest extends Instrumentation {
         String group=root.getName(),key="group:"+group;
         Book a=fixture(root,"a",group+"a"),b=fixture(root,"b",group+"b");
         Book x=fixture(root,"x",group+"a"),y=fixture(root,"y",group+"b");
+        exportSelection(context);
         dictionaryTransfer(context,a);
         readingStyles(context,a,b);
         quickAccess(context,a);

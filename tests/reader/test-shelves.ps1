@@ -22,7 +22,9 @@ $android="$sdk/platforms/android-36/android.jar"
 $work='build/shelf-test'
 New-Item -ItemType Directory -Force -Path "$work/classes" | Out-Null
 '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ru.readex.shelftest"><uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/><application android:hasCode="true"/><instrumentation android:name="ru.readex.reader.ShelfTransferTest" android:targetPackage="ru.tapex.reader.debug"/></manifest>' | Set-Content -Encoding Ascii "$work/AndroidManifest.xml"
-javac --release 11 -encoding UTF-8 -cp "$android;build/sdk-open-spen/classes.jar;app/build/intermediates/compile_and_runtime_r_class_jar/debug/processDebugResources/R.jar" -d "$work/classes" tests/reader/ShelfTransferTest.java tests/reader/BookFileEditTest.java
+$currentClasses='app/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes'
+if(!(Test-Path "$currentClasses/ru/readex/reader/LibraryTransfer.class")){throw 'Run :app:assembleDebug first.'}
+javac --release 11 -encoding UTF-8 -cp "$android;$currentClasses;build/sdk-open-spen/classes.jar;app/build/intermediates/compile_and_runtime_r_class_jar/debug/processDebugResources/R.jar" -d "$work/classes" tests/reader/ShelfTransferTest.java tests/reader/BookFileEditTest.java
 if($LASTEXITCODE){throw 'compile failed'}
 jar cf "$work/classes.jar" -C "$work/classes" .
 Confirm-AndroidTool

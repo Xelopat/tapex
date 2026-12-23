@@ -58,7 +58,7 @@ public final class LibraryTransferActivity extends Surface {
     private String entry;
     private boolean rarContainer;
     private ArrayList<String> selection,initialSelection;
-    private List<Book> exportScope;
+    private LibraryTransfer.ExportScope exportScope;
     private int exportMask;
     private LibraryTransfer.Preview preview;
     private LibraryTransfer.Item manual;
@@ -167,7 +167,7 @@ public final class LibraryTransferActivity extends Surface {
         }
         if(type==null){
             text(getString(R.string.sync_start_summary, syncSummary(prefs)));
-            if(CloudLibrary.listed(prefs))
+            if(prefs.getBoolean(CloudLibrary.CATALOG,false))
                 text(getString(prefs.getBoolean(CloudLibrary.WIFI,false)?R.string.sync_wifi:R.string.sync_mobile_info)).setTextSize(14);
             Button connect=button(R.string.sync_connect,this::syncNow);
             connect.getLayoutParams().width=LinearLayout.LayoutParams.MATCH_PARENT;
@@ -561,9 +561,13 @@ public final class LibraryTransferActivity extends Surface {
             public View getView(int i,View recycled,android.view.ViewGroup parent){
                 CheckBox box=recycled instanceof CheckBox?(CheckBox)recycled:choice();
                 Book b=getItem(i);
-                String id=b.readerId();
+                String id=title==R.string.zip_file_count?b.identity:b.readerId();
                 String detail=names.get(b.displayTitle())>1?b.identity:b.author;
                 String label=b.displayTitle()+", "+b.type();
+                if(title==R.string.zip_file_count){
+                    if(exportScope.archived.contains(id))label=getString(R.string.archive)+" — "+label;
+                    else if(exportScope.outside.contains(id))label=getString(R.string.zip_hidden)+" — "+label;
+                }
                 SpannableString line=new SpannableString(detail.isEmpty()?label:label+"\n"+detail);
                 if(!detail.isEmpty()){
                     line.setSpan(new RelativeSizeSpan(.84f),label.length()+1,line.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -599,7 +603,7 @@ public final class LibraryTransferActivity extends Surface {
                 done.setEnabled(!selected.isEmpty());
                 done.setAlpha(done.isEnabled()?1f:.45f);
                 all.setEnabled(!shown.isEmpty());
-                all.setChecked(!shown.isEmpty()&&shown.stream().allMatch(b->selected.contains(b.readerId())));
+                all.setChecked(!shown.isEmpty()&&shown.stream().allMatch(b->selected.contains(b.identity)));
                 int action=query.length()==0?(all.isChecked()?R.string.unselect_all:R.string.select_all):
                     (all.isChecked()?R.string.clear_matches:R.string.select_matches);
                 all.setContentDescription(getString(action));
@@ -611,8 +615,8 @@ public final class LibraryTransferActivity extends Surface {
             all.setOnClickListener(v->{
                 boolean clear=!all.isChecked();
                 for(Book file:shown){
-                    if(clear)selected.remove(file.readerId());
-                    else selected.add(file.readerId());
+                    if(clear)selected.remove(file.identity);
+                    else selected.add(file.identity);
                 }
                 count.setText(getString(title,selected.size()));
                 adapter.notifyDataSetChanged();
@@ -759,7 +763,6 @@ public final class LibraryTransferActivity extends Surface {
             android.graphics.drawable.Drawable arrow=getDrawable(R.drawable.library_disclosure).mutate();
             arrow.setTint(appearance.accent);
             selected.setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,arrow,null);
-            selected.setOnClickListener(v->chooseBooks(selected));
             selected.setEnabled(false);
         }
         if(rarContainer)text(getString(R.string.transfer_rar_archive));
@@ -788,7 +791,8 @@ public final class LibraryTransferActivity extends Surface {
             boolean books=LibraryTransfer.has(mask,LibraryTransfer.BOOK_SECTIONS);
             privacy.setText(words?R.string.transfer_words_privacy:R.string.transfer_private_notes);
             privacy.setVisibility(words||LibraryTransfer.has(mask,LibraryTransfer.READING)?View.VISIBLE:View.GONE);
-            boolean ready=mask!=0&&(current!=null||!books||exportScope!=null);
+            boolean ready=mask!=0&&(current!=null||!books||
+                exportScope!=null&&!exportScope.selected(selection).isEmpty());
             prepare.setEnabled(ready);
             prepare.setAlpha(ready?1f:.45f);
             if(selected!=null)selected.setVisibility(books?View.VISIBLE:View.GONE);
@@ -796,17 +800,10 @@ public final class LibraryTransferActivity extends Surface {
         for(CheckBox check:sections)if(check!=null)check.setOnCheckedChangeListener((v,value)->update.run());
         update.run();
         if(selected!=null){
-            work(()->{
-                Map<String,Book> library=LibraryTransfer.library(this);
-                List<Book> books=new ArrayList<>();
-                for(String id:initialSelection==null?library.keySet():initialSelection){
-                    Book book=library.get(id);
-                    if(book!=null)books.add(book);
-                }
-                return books;
-            },books->{
+            selected.setOnClickListener(v->chooseBooks(selected,update));
+            work(()->new LibraryTransfer.ExportScope(this,LibraryTransfer.library(this),initialSelection),scope->{
                 if(page!=R.string.transfer_create||!selected.isAttachedToWindow())return;
-                exportScope=books;
+                exportScope=scope;
                 selected.setText(exportLabel());
                 selected.setEnabled(true);
                 update.run();
@@ -815,48 +812,47 @@ public final class LibraryTransferActivity extends Surface {
     }
 
     private String exportLabel(){
-        if(exportScope==null)return selection==null?getString(R.string.transfer_whole_library):
-            getString(R.string.files_selected_count,selection.size());
-        Set<String> ids=selection==null?null:new LinkedHashSet<>(selection);
-        List<Book> files=new ArrayList<>();
-        for(Book book:exportScope)if(ids==null||ids.contains(book.identity))files.add(book);
-        String counts=getString(R.string.book_file_counts,LibraryActivity.distinctBooks(files),files.size());
-        return selection==null?getString(R.string.transfer_whole_library)+"\n"+counts:counts;
+        String label=getString(R.string.transfer_whole_library);
+        if(exportScope==null)return label;
+        List<Book> files=exportScope.selected(selection);
+        label+="\n"+getString(R.string.book_file_counts,LibraryActivity.distinctBooks(files),files.size());
+        int outside=0,archived=0;
+        for(Book file:files){
+            if(exportScope.outside.contains(file.identity))outside++;
+            if(exportScope.archived.contains(file.identity))archived++;
+        }
+        if(!exportScope.outside.isEmpty())label+="\n"+getString(R.string.zip_outside,outside,exportScope.outside.size());
+        if(!exportScope.archived.isEmpty())label+="\n"+getString(R.string.zip_archived,archived,exportScope.archived.size());
+        return label;
     }
 
-    private void chooseBooks(Button button){
-        // Keep the original scope. Unchecking a file here must not change the library selection.
+    private void chooseBooks(Button button,Runnable update){
         List<Book> books=new ArrayList<>();
         BookEdits edits=new BookEdits(this);
-        for(Book file:exportScope)books.add(edits.apply(file));
+        for(Book file:exportScope.files)books.add(edits.apply(file));
         if(books.isEmpty()){alert(R.string.no_books_found);return;}
         Set<String> picked=new LinkedHashSet<>();
-        for(Book file:books)if(selection==null||selection.contains(file.identity))picked.add(file.readerId());
+        for(Book file:exportScope.selected(selection))picked.add(file.identity);
         pickBooks(books,picked,R.string.zip_file_count,()->{
-            Set<String> ids=new LinkedHashSet<>();
-            for(Book file:books)if(picked.contains(file.readerId()))ids.add(file.identity);
-            if(ids.isEmpty())return;
-            selection=new ArrayList<>(ids);
+            selection=new ArrayList<>(picked);
             button.setText(exportLabel());
+            update.run();
         });
     }
 
     private void beginExport(int sections) {
-        if(sections==0) return;
+        if(sections==0)return;
+        List<Book> books=new ArrayList<>();
+        if(LibraryTransfer.has(sections,LibraryTransfer.BOOK_SECTIONS)){
+            if(current!=null)books.add(current);
+            else books.addAll(exportScope.selected(selection));
+            if(books.isEmpty())return;
+        }
         busy(R.string.transfer_working,true);
-        work(()->{
-            if(!LibraryTransfer.has(sections,LibraryTransfer.BOOK_SECTIONS))return new ArrayList<Book>();
-            List<Book> books=new ArrayList<>();
-            if(current!=null) books.add(current);
-            else {
-                Set<String> ids=selection==null?null:new LinkedHashSet<>(selection);
-                for(Book file:exportScope)if(ids==null||ids.contains(file.identity))books.add(file);
-            }
-            return books;
-        },books->work(()->LibraryTransfer.unavailable(this,books,entry),missing->{
+        work(()->LibraryTransfer.unavailable(this,books,entry),missing->{
             if(missing.isEmpty())writeExport(books,sections);
             else confirmMissing(books,missing,sections);
-        }));
+        });
     }
 
     private void confirmMissing(List<Book> books,Set<String> missing,int sections) {
@@ -880,7 +876,7 @@ public final class LibraryTransferActivity extends Surface {
             work(()->LibraryTransfer.export(this,books,entry,sections,new JSONObject(json)),file->{
                 if(exported!=null)exported.delete();
                 exported=file;
-                exportReady(books.size(),sections);
+                exportReady(books,sections);
             });
         };
         if(sections==LibraryTransfer.VOCABULARY)write.accept("{}");
@@ -902,14 +898,14 @@ public final class LibraryTransferActivity extends Surface {
         chooseExport(exportMask);
     }
 
-    private void exportReady(int books,int sections) {
+    private void exportReady(List<Book> books,int sections) {
         heading(R.string.transfer_ready);
         if(current!=null&&LibraryTransfer.has(sections,LibraryTransfer.BOOK_SECTIONS))text(currentTitle());
         List<String> included=new ArrayList<>();
         for(int i=0;i<SECTIONS.length;i++)if(LibraryTransfer.has(sections,SECTIONS[i]))included.add(getString(LABELS[i]));
         text(String.join(", ",included));
         String size=android.text.format.Formatter.formatFileSize(this,exported.length());
-        text(LibraryTransfer.has(sections,LibraryTransfer.BOOK_SECTIONS)?getString(R.string.transfer_ready_detail,books,size):size);
+        text(LibraryTransfer.has(sections,LibraryTransfer.BOOK_SECTIONS)?getString(R.string.book_file_counts,LibraryActivity.distinctBooks(books),books.size())+"\n"+size:size);
         if(LibraryTransfer.has(sections,LibraryTransfer.VOCABULARY))text(getString(R.string.transfer_words_privacy));
         button(R.string.transfer_change_scope,this::reviseExport);
         button(R.string.transfer_save,()->pick(PICK_EXPORT));
@@ -1001,7 +997,10 @@ public final class LibraryTransferActivity extends Surface {
             summary.setVisibility(books?View.VISIBLE:View.GONE);
             int missing=books?previewSummary(summary,LibraryTransfer.has(mask,LibraryTransfer.FILES)):0;
             resolve.setVisibility(missing>0?View.VISIBLE:View.GONE);
-            replace.setVisibility(LibraryTransfer.has(mask,LibraryTransfer.READING)?View.VISIBLE:View.GONE);
+            boolean existing=LibraryTransfer.has(mask,LibraryTransfer.READING)&&
+                backup.items.stream().anyMatch(item->item.target!=null);
+            replace.setVisibility(existing?View.VISIBLE:View.GONE);
+            if(!existing)replace.setChecked(false);
             boolean ready=mask!=0&&(!books||
                 preview.items.stream().noneMatch(item->!item.matches.isEmpty()&&item.target==null));
             applyButton.setEnabled(ready);
@@ -1025,6 +1024,12 @@ public final class LibraryTransferActivity extends Surface {
         }).setPositiveButton(R.string.done,null).show();
     }
 
+    private String archiveCounts(LibraryTransfer.Preview backup){
+        Set<String> hashes=new LinkedHashSet<>();
+        for(LibraryTransfer.Item item:backup.items)hashes.add(item.hash);
+        return getString(R.string.book_file_counts,hashes.size(),backup.items.size())+"\n";
+    }
+
     private int previewSummary(TextView summary,boolean includeFiles){
         int matched=0,added=0,missing=0;
         for(LibraryTransfer.Item item:preview.items) {
@@ -1032,7 +1037,7 @@ public final class LibraryTransferActivity extends Surface {
             else if(item.matches.isEmpty()&&includeFiles)added++;
             else missing++;
         }
-        summary.setText(getString(R.string.transfer_preview,added,matched,missing));
+        summary.setText(getString(R.string.transfer_preview,added,matched,missing,archiveCounts(preview)));
         return missing;
     }
 
@@ -1170,7 +1175,7 @@ public final class LibraryTransferActivity extends Surface {
         if(!backup.legacy&&LibraryTransfer.has(sections,LibraryTransfer.VOCABULARY))
             text(getString(R.string.transfer_words_summary,backup.words.count,backup.words.added,backup.words.updated));
         if(!backup.legacy&&LibraryTransfer.has(sections,LibraryTransfer.BOOK_SECTIONS)) {
-            text(getString(R.string.transfer_result,backup.added,backup.matched,backup.notes,backup.missing));
+            text(getString(R.string.transfer_result,backup.added,backup.matched,backup.notes,backup.missing,archiveCounts(backup)));
             if(backup.conflicts>0)text(getString(R.string.transfer_conflicts,backup.conflicts));
             for(LibraryTransfer.Item item:backup.items)if(item.target==null)text(item.name);
         }

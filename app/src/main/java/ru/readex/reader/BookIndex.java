@@ -166,6 +166,20 @@ class BookIndex {
             books.set(i,book.withFingerprint(fingerprint));
         }
     }
+    // A book opened from Downloads may outlive its original path in the recent
+    // list even after its separate Drive copy has gone. Ignore unmounted volumes,
+    // revoked URI grants and indeterminate stat results.
+    static boolean missingLocalCopy(Context context,Book book){
+        if(book.isDocument()||!book.location.startsWith("/"))return false;
+        if(!BookImport.isLocalCopy(context,book)&&!LibraryTransfer.isStored(context,book)){
+            String downloads=Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).getAbsolutePath();
+            if(!book.identity.startsWith(downloads+"/"))return false;
+            String state=Environment.getExternalStorageState();
+            if(!Environment.MEDIA_MOUNTED.equals(state)&&!Environment.MEDIA_MOUNTED_READ_ONLY.equals(state))return false;
+        }
+        return java.nio.file.Files.notExists(new File(book.location).toPath());
+    }
+
     // Resolve only system-provided identities on a worker. Equal contents alone
     // are not evidence that two addresses refer to one physical file.
     static Map<String,String> downloadPaths(Context context,Collection<Book> opened){

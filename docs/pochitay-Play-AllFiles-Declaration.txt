@@ -14,7 +14,7 @@ Books arrive through browsers, file managers and other apps in different folders
 
 Permission flow and data use
 
-Users can open a file or connect a folder without granting All files access. Choosing Find books on device shows an explanation, a single-folder option and a close button before Android settings. Users select which formats to index and can exclude folders. Scanning and indexing run on the device. Granting storage access alone does not enable cloud sync. Optional Google Drive sync requires a separate connection and can include library metadata and, if enabled, book files. Users can turn off scanning in Settings → Folders and scanning or revoke access in Android settings. No sign-in is required for local library management.
+Users can open a file or connect a folder without granting All files access. Choosing Find books on device shows an explanation, a single-folder option and a close button before Android settings. Users select which formats to index and can exclude folders. Scanning and indexing run on the device. Granting storage access alone does not enable cloud sync. Optional Google Drive sync requires a separate connection and includes book files and covers over Wi-Fi by default for a new connection. Users can change the selection before signing in. Users can turn off scanning in Settings → Folders and scanning or revoke access in Android settings. No sign-in is required for local library management.
 
 Short version for a limited field
 

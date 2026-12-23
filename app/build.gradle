@@ -10,6 +10,7 @@ if (websiteSigner && !(websiteSigner ==~ /[a-f0-9]{64}/)) {
 
 // The store release is the default. Only the website build supplies a signer.
 // Keep payment destinations and their resources out of store APKs and bundles.
+def ruStore = providers.gradleProperty('tapexRuStore').orElse('false').get().toBoolean()
 def storePreview = providers.gradleProperty('tapexPreviewStore').orElse('false').get().toBoolean()
 def supportSource = { boolean direct -> direct ? 'src/directSupport' : 'src/storeSupport' }
 
@@ -25,7 +26,7 @@ android {
         manifestPlaceholders = [launcherLabel: '@string/app_name']
         minSdk 26
         targetSdk 36
-        versionCode 231
+        versionCode 232
         versionName '1.0'
     }
     buildFeatures {
@@ -44,6 +45,7 @@ android {
     }
     buildTypes {
         debug {
+            buildConfigField 'boolean', 'SHOW_SUPPORT', 'true'
             applicationIdSuffix '.debug'
             manifestPlaceholders = [launcherLabel: 'Tapex Debug']
             buildConfigField 'String', 'WEBSITE_SIGNER', '""'
@@ -51,6 +53,7 @@ android {
         release {
             buildConfigField 'String', 'WEBSITE_SIGNER', '"' + websiteSigner + '"'
 
+            buildConfigField 'boolean', 'SHOW_SUPPORT', (ruStore || !websiteSigner.isEmpty()).toString()
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'tapex.pro'
         }

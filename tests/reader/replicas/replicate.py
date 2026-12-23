@@ -298,14 +298,19 @@ def catalog():
     print('3. remove local, fetch again, delete Drive file while C offline')
     b=step('B',localDelete=True,sync=True,inspect=True)
     assert not b['exists'] and b['downloadable']==1 and blobs()=={old}
-    step('B',download=True)
-    a=step('A',action='drive',sync=True,inspect=True)
-    assert not blobs() and a['exists']
+    # B only has a cloud copy. Removing the Drive file must not offer a phantom
+    # list-only book on B, nor delete A and C's real files.
+    b=step('B',action='drive',target=old,sync=True,inspect=True)
+    assert not blobs() and not b['exists'] and not b['available'],b
     cycle('BCA')
     assert not blobs() and step('C',inspect=True)['exists']
+    assert step('A',inspect=True)['exists'] and not step('B',inspect=True)['available']
     step('A',action='restore',sync=True)
     assert blobs()=={old}
     cycle('BC')
+    assert last['B']['available']==1
+    step('B',download=True)
+    cycle('BCA')
     print('4. Real FB2 metadata edit, old replica rejoins, reading position retained')
     a=step('A',editTitle='Changed',pos=48,sync=True,inspect=True)
     new=a['hash']

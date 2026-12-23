@@ -143,7 +143,7 @@ public class LibraryActivity extends Surface {
 
     private void chooseStatus(){
         hideKeyboard();query.clearFocus();
-        BookActions menu=new BookActions(getString(R.string.filter_status),false);
+        BookActions menu=new BookActions(getString(R.string.library),false);
         SmartShelves.Rule active=smart.rules.get(shelfKey);
         if(active==null||active.status==StatusFilter.ALL)for(StatusFilter value:StatusFilter.values())
             menu.choice(getString(value.label),value==statusFilter,()->setStatusFilter(value));
@@ -198,6 +198,7 @@ public class LibraryActivity extends Surface {
     private boolean missingVolumes;
     private final SharedPreferences.OnSharedPreferenceChangeListener cloudChanged=(prefs,key)->{
         if(CatalogState.REMOVED.equals(key)&&this.resumed)refreshTransferredState();
+        if(CloudLibrary.SYNCED.equals(key)&&this.resumed&&!this.opened.isEmpty())refreshOpenedCopies();
         if(CloudLibrary.PROGRESS.equals(key)||CloudLibrary.LIST.equals(key)||CatalogState.GROUPS.equals(key)||CatalogState.TITLES.equals(key)||CloudLibrary.REMOTE.equals(key)||CloudLibrary.SYNCED.equals(key)||CloudLibrary.CATALOG.equals(key)||"base-shelves".equals(key))refreshCloud();
     };
     private void refreshCloud(){
@@ -498,7 +499,7 @@ public class LibraryActivity extends Surface {
         status=label("",13,MUTED);status.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
         status.setPadding(dp(8),0,0,0);
         status.setOnClickListener(v->chooseStatus());
-        status.setTooltipText(getString(R.string.filter_status));
+        status.setTooltipText(getString(R.string.library));
         summary.addView(status,new LinearLayout.LayoutParams(0,-1,1));
         float summaryScale=Math.max(1f,Math.min(1.35f,getResources().getConfiguration().fontScale));
         for(TextView control:new TextView[]{randomBook,selectAll,shelfLabel,downloadSeriesButton,insideBooks}){
@@ -532,7 +533,7 @@ public class LibraryActivity extends Surface {
         emptyBody.setGravity(Gravity.CENTER);emptyBody.setPadding(dp(20),dp(10),dp(20),dp(10));
         empty=label("",16,MUTED);empty.setGravity(Gravity.CENTER);
         emptyBody.addView(empty);
-        scanOptions=button(getString(R.string.library_scan_settings),false,v->{
+        scanOptions=button(getString(R.string.check_formats),false,v->{
             LibrarySettings settings=new LibrarySettings();
             settings.show();
             settings.showScanSettings();
@@ -604,7 +605,7 @@ public class LibraryActivity extends Surface {
             boolean granted=hasAccess();
             Set<Uri> grants=BookTreeSources.readGrants(getContentResolver());
             boolean missing=books.removeIf(book->book.isDocument()? !BookTreeSources.canRead(grants,Uri.parse(book.location)):
-                granted&&!new File(book.location).isFile());
+                (granted&&!new File(book.location).isFile())||BookIndex.missingLocalCopy(this,book));
             addTransferredBooks(books);
             runOnUiThread(()->{
                 if(isDestroyed())return;
@@ -879,6 +880,13 @@ public class LibraryActivity extends Surface {
         List<Book> files=new ArrayList<>(catalog),recent=new ArrayList<>(opened.values());
         worker.execute(()->{
             try{
+                Set<String> missing=new HashSet<>();
+                for(Book b:recent)if(BookIndex.missingLocalCopy(this,b))missing.add(b.identity);
+                for(Book b:files)if(BookIndex.missingLocalCopy(this,b))missing.add(b.identity);
+                if(!missing.isEmpty()){
+                    recent.removeIf(b->missing.contains(b.identity));
+                    files.removeIf(b->missing.contains(b.identity));
+                }
                 Map<String,String> paths=BookIndex.downloadPaths(this,recent);
                 if(!paths.isEmpty()){
                     Set<String> indexed=new HashSet<>();
@@ -887,7 +895,14 @@ public class LibraryActivity extends Surface {
                 }
                 Map<String,String> matches=BookIndex.openedCopies(this,files,recent);
                 runOnUiThread(()->{
-                    if(isDestroyed()||request!=copyRequest||(matches.equals(openedCopies)&&paths.equals(downloadPaths)))return;
+                    if(isDestroyed()||request!=copyRequest||
+                        missing.isEmpty()&&matches.equals(openedCopies)&&paths.equals(downloadPaths))return;
+                    if(!missing.isEmpty()){
+                        if(opened.keySet().removeAll(missing))saveOpened();
+                        catalog=new ArrayList<>(catalog);
+                        catalog.removeIf(b->missing.contains(b.identity));
+                        ContinueWidget.removed(this,missing);
+                    }
                     LibraryAnchor anchor=captureAnchor();
                     downloadPaths=paths;
                     openedCopies=matches;
@@ -1080,7 +1095,7 @@ public class LibraryActivity extends Surface {
         adapter.notifyDataSetChanged();
         String summaryText=deleting?getString(R.string.deleting_books):scanProgress?getString(R.string.refresh_running):!error.isEmpty()?error:
             all.isEmpty()&&remoteCount==0&&!indexed&&!archiveScope&&smart.rules.isEmpty()?"":q.isEmpty()?
-            getString(seriesShelf()?R.string.volumes_count:R.string.books_count,shown.size()+remoteCount):getString(R.string.matches_count,shown.size()+remoteCount);
+            getString(seriesShelf()?R.string.volumes_count:R.string.books_count,shown.size()+remoteCount):getString(R.string.library_metadata_hits,shown.size()+remoteCount);
         boolean allowFilter=(activeSmart==null||activeSmart.status==StatusFilter.ALL)
             &&!scanProgress&&!deleting&&error.isEmpty()&&(!all.isEmpty()||filtered()||!smart.rules.isEmpty());
         if(!folders.isEmpty()&&!deleting&&!scanProgress&&error.isEmpty())
@@ -1094,11 +1109,19 @@ public class LibraryActivity extends Surface {
         summaryFilter=allowFilter;
         if(scanProgress||deleting||!error.isEmpty()||!q.isEmpty()||filtered())refreshFeedback=null;
         paintSummary();
-        empty.setText(scanProgress?"":!q.isEmpty()?getString(R.string.no_matches):
+        empty.setText(scanProgress?"":!q.isEmpty()?getString(R.string.library_no_metadata):
             filtered()?getString(statusFilter==StatusFilter.FINISHED?R.string.empty_finished:
                 statusFilter==StatusFilter.NEW?R.string.empty_unread:R.string.empty_reading):browsingFolders()?getString(R.string.folder_empty):archiveScope?getString(R.string.empty_archive):SmartShelves.isSmart(shelfKey)?getString(R.string.smart_empty):shelfKey!=null?getString(R.string.empty_shelf):
             !getPreferences(0).getBoolean("scan-device",true)&&bookFolders.folders().isEmpty()?getString(R.string.scan_disabled):
-            indexed?getString(checkScan?R.string.scan_empty_hint:R.string.no_books_found):getString(R.string.library_empty_hint));
+            indexed?(checkScan?scanEmptyHint():getString(R.string.no_books_found)):getString(R.string.library_empty_hint));
+    }
+
+    private String scanEmptyHint(){
+        List<String> skipped=new ArrayList<>();
+        if(!rules.allowsExtension("book.pdf"))skipped.add("PDF");
+        if(!rules.allowsExtension("book.txt"))skipped.add("TXT");
+        String hint=getString(R.string.scan_empty_hint);
+        return skipped.isEmpty()?hint:hint+"\n"+getString(R.string.scan_empty_formats,String.join(", ",skipped));
     }
     private boolean hasExactTitle(Book book,String query){
         return CatalogRules.normalize(book.displayTitle()).equals(query);
@@ -1515,19 +1538,18 @@ public class LibraryActivity extends Surface {
         }
         menu.add(R.drawable.library_home,getString(R.string.pin_book),()->pinBook(book));
         settingsDivider(menu.rows);
+        List<Book> localFiles=catalogGroups.has(CloudLibrary.stamp(book))?Collections.singletonList(book):copies;
         SharedPreferences cloudPrefs=CloudSync.prefs(this);
-        boolean synced=CloudLibrary.listed(cloudPrefs)&&cloudPrefs.contains(CloudSync.TYPE);
-        menu.add(R.drawable.library_trash,getString(synced?R.string.delete_options:copies.size()>1&&!catalogGroups.has(CloudLibrary.stamp(book))?
-            R.string.delete_all_copies:R.string.delete_file_action),
-            ()->{
-                SharedPreferences p=CloudSync.prefs(this);
-                org.json.JSONObject label=catalogLabels.optJSONObject(CloudLibrary.stamp(book));
-                String h=label==null?CloudStorage.hash(p,book):label.optString("digest");
-                List<Book> localFiles=catalogGroups.has(CloudLibrary.stamp(book))?Collections.singletonList(book):copies;
-                Runnable erase=()->confirmDelete(localFiles,localFiles.size()>1);
-                if(!h.isEmpty()&&CloudLibrary.listed(p)&&p.contains(CloudSync.TYPE))CloudStorage.menu(this,h,book.displayTitle(),erase,this::syncCatalog);
-                else erase.run();
-            }).setEnabled(!scanning);
+        String digest=CloudStorage.syncedDigest(cloudPrefs,localFiles,catalogLabels);
+        Runnable erase=()->confirmDelete(localFiles,localFiles.size()>1);
+        int deletion=!digest.isEmpty()?R.string.delete_options:
+            localFiles.size()>1?R.string.delete_all_copies:R.string.delete_from_device;
+        menu.add(R.drawable.library_trash,getString(deletion),()->{
+            if(digest.isEmpty())erase.run();
+            else if(digest.equals(CloudStorage.syncedDigest(CloudSync.prefs(this),localFiles,catalogLabels)))
+                CloudStorage.menu(this,digest,book.displayTitle(),erase,this::syncCatalog);
+            else refreshCloud();
+        }).setEnabled(!scanning);
         menu.show();
     }
     private void shelfActions(PopupMenu menu,Set<String> ids){
@@ -2946,17 +2968,19 @@ public class LibraryActivity extends Surface {
             settingsDivider(form);
             whatsNew=settingsLink(form,R.string.app_whats_new,()->{notesOpen=!notesOpen;renderApp();});
             notes=detail();
-            Button support=settingsLink(form,R.string.support_tapex,()->AuthorSupport.open(LibraryActivity.this,this));
-            support.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_support_heart,0,
-                AuthorSupport.OPENS_SITE?R.drawable.support_external:0,0);
-            support.setCompoundDrawablePadding(dp(9));
-            bindAppearance(support,a->{
-                int color=a.dark?0xffffafa5:0xff9b332c;
-                support.setTextColor(color);
-                support.setTypeface(a.typeface,Typeface.BOLD);
-                support.setCompoundDrawableTintList(ColorStateList.valueOf(color));
-                support.setBackground(buttonBackground(a.dark?0x24ff998d:0x12b53730,a.pressed,12));
-            });
+            if(BuildConfig.SHOW_SUPPORT){
+                Button support=settingsLink(form,R.string.support_tapex,()->AuthorSupport.open(LibraryActivity.this,this));
+                support.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_support_heart,0,
+                    AuthorSupport.OPENS_SITE?R.drawable.support_external:0,0);
+                support.setCompoundDrawablePadding(dp(9));
+                bindAppearance(support,a->{
+                    int color=a.dark?0xffffafa5:0xff9b332c;
+                    support.setTextColor(color);
+                    support.setTypeface(a.typeface,Typeface.BOLD);
+                    support.setCompoundDrawableTintList(ColorStateList.valueOf(color));
+                    support.setBackground(buttonBackground(a.dark?0x24ff998d:0x12b53730,a.pressed,12));
+                });
+            }
             settingsLink(form,R.string.app_feedback,()->Feedback.show(LibraryActivity.this,null));
             settingsDivider(form);
             iconToggle=settingsLink(form,R.string.launcher_icon,this::toggleIcons);
@@ -2964,7 +2988,7 @@ public class LibraryActivity extends Surface {
             iconChoices.setGravity(Gravity.CENTER);
             iconChoices.setPadding(0,0,0,dp(8));
             form.addView(iconChoices,new LinearLayout.LayoutParams(-1,-2));
-            if(!AuthorSupport.OPENS_SITE)settingsLink(form,R.string.tapex_website,this::openWebsite);
+            if(!BuildConfig.SHOW_SUPPORT||!AuthorSupport.OPENS_SITE)settingsLink(form,R.string.tapex_website,this::openWebsite);
             settingsLink(form,R.string.open_source_licenses,this::showLicenses);
             renderIcons();
             renderApp();
@@ -3835,8 +3859,8 @@ public class LibraryActivity extends Surface {
         else menu.add(R.drawable.library_info,getString(R.string.cloud_location),()->
             dialog().setTitle(item.displayTitle()).setMessage(R.string.catalog_only_hint)
                 .setPositiveButton(android.R.string.ok,null).show());
-        menu.add(R.drawable.selection_copy,getString(R.string.book_storage_actions),()->
-            CloudStorage.menu(this,item.digest,item.displayTitle(),null,this::syncCatalog));
+        if(item.downloadable)menu.add(R.drawable.library_trash,getString(R.string.drive_remove_confirm),()->
+            CloudStorage.removeDriveCopy(this,item.digest,item.displayTitle(),this::syncCatalog));
         menu.show();
     }
 
@@ -3879,12 +3903,23 @@ public class LibraryActivity extends Surface {
         worker.execute(()->{
             Set<String> removed=new HashSet<>();
             List<String> failed=new ArrayList<>();
+            Set<String> absent=new HashSet<>();
+            Set<String> failedIds=new HashSet<>();
             for(Book book:items){
+                if(!book.isDocument()&&java.nio.file.Files.notExists(new File(book.location).toPath())){
+                    absent.add(book.identity);
+                    continue;
+                }
                 try{
-                    if(deleteFile(book))removed.add(book.identity);else failed.add(book.displayTitle());
-                }catch(Exception e){failed.add(book.displayTitle());}
+                    if(deleteFile(book)){removed.add(book.identity);continue;}
+                }catch(Exception ignored){}
+                failed.add(book.displayTitle());
+                failedIds.add(book.identity);
             }
             int deletedCount=removed.size();
+            // The user explicitly requested removal, but the file was already gone.
+            // Forget that row without issuing a cloud delete or deleting reading data.
+            Set<String> discarded=new HashSet<>(absent);
             // Discard the other address from metadata only, never delete twice.
             for(String id:new ArrayList<>(removed))removed.add(aliases.getOrDefault(id,id));
             aliases.forEach((id,path)->{if(removed.contains(path))removed.add(id);});
@@ -3895,22 +3930,36 @@ public class LibraryActivity extends Surface {
                 bookEdits.remove(removed);
                 readingStatus.remove(removed);
             }
-            indexedBooks.removeIf(b->removed.contains(b.identity));
+            discarded.addAll(removed);
+            indexedBooks.removeIf(b->discarded.contains(b.identity));
             boolean saved=true;
             try{BookIndex.save(this,indexedBooks);}catch(java.io.IOException e){saved=false;}
             boolean indexSaved=saved;
             runOnUiThread(()->{
                 if(isDestroyed())return;
-                catalog=indexedBooks;opened.keySet().removeAll(removed);saveOpened();
-                ContinueWidget.removed(this,removed);
+                catalog=indexedBooks;opened.keySet().removeAll(discarded);saveOpened();
+                ContinueWidget.removed(this,discarded);
                 refreshOpenedCopies();
                 shelves.forget(removed);selection.clear();deleting=false;
                 if(!removed.isEmpty())CloudSyncJob.filesAdded(this);
                 filter();
+                if(deletedCount==0&&failed.isEmpty()&&indexSaved)return;
                 String message=getString(R.string.deleted_files_count,deletedCount);
                 if(!failed.isEmpty())message+=". "+getString(R.string.failed_deletions_count,failed.size());
                 if(!indexSaved)message+=". "+getString(R.string.index_refresh_next_scan);
-                Toast.makeText(this,message,Toast.LENGTH_LONG).show();
+                if(items.size()==1&&!failedIds.isEmpty()&&opened.containsKey(items.get(0).identity)
+                        &&!isFinishing()&&indexedBooks.stream().noneMatch(b->failedIds.contains(b.identity))){
+                    Book source=items.get(0);
+                    dialog().setTitle(source.displayTitle()).setMessage(R.string.forget_unavailable_hint)
+                        .setNegativeButton(R.string.cancel,null)
+                        .setPositiveButton(R.string.forget_unavailable,(d,w)->{
+                            opened.remove(source.identity);
+                            saveOpened();
+                            ContinueWidget.removed(this,failedIds);
+                            refreshOpenedCopies();
+                            filter();
+                        }).show();
+                }else Toast.makeText(this,message,Toast.LENGTH_LONG).show();
             });
         });
     }
@@ -4152,7 +4201,7 @@ public class LibraryActivity extends Surface {
         }
         status.setCompoundDrawablePadding(dp(4));
         status.setCompoundDrawablesRelative(null,null,arrow,null);
-        status.setContentDescription(filter?getString(R.string.filter_status)+", "+message:null);
+        status.setContentDescription(filter?getString(R.string.library)+", "+message:null);
     }
     private void startRequestedScan(){
         announceRefresh=true;

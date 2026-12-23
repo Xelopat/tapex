@@ -1256,8 +1256,11 @@ function openJump(){
     $('page-description').textContent=t('page_range',total)
     $('page-number').value=pageNumber()||''
     showDialog($('jump'))
-    $('page-number').focus()
-    $('page-number').select()
+    const number=$('page-number')
+    if($('chapters').hidden){
+        number.focus()
+        number.select()
+    }
 }
 function persistReadingPosition(){
     clearTimeout(saveTimer)
@@ -3390,6 +3393,7 @@ async function start(){
     abortSliderGesture=bindPageSlider(slider,page=>{
         if(page!==(sliderPreview?.page??pageNumber()))previewSliderPage(page)
     },()=>finishSliderPreview(sliderPreview),cancelSliderPreview,showFinePages,$('fine-pages'))
+    $('page-number').onfocus=event=>event.target.select()
     $('jump-form').onsubmit=e=>{
         e.preventDefault()
         if(jumpToPage($('page-number').value))$('jump').close()

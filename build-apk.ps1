@@ -34,7 +34,7 @@ if ($release) {
         $expected = "c9888a13f2f0a32513fce35bf853d6e32ec928ce2880a511c00feec55db04aab"
     }
     if ($Website) { $properties += "-PtapexWebsiteSigner=$expected" }
-    if ($RuStore) { $properties += '-PtapexWebsiteSigner=' }
+    if ($RuStore) { $properties += '-PtapexWebsiteSigner=', '-PtapexRuStore=true' }
 } else {
     if (!$DebugKeystore) {
         $DebugKeystore = Join-Path $PSScriptRoot '.local/signing/debug.keystore'

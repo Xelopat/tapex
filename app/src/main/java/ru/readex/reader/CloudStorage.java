@@ -17,6 +17,29 @@ final class CloudStorage {
         return book instanceof CloudLibrary.Remote?((CloudLibrary.Remote)book).digest:
             CatalogState.read(p,CatalogState.KNOWN).optString(book.readerId());
     }
+    static String syncedDigest(SharedPreferences p,List<Book> files,JSONObject labels){
+        if(!p.contains(CloudSync.TYPE)||!CloudLibrary.listed(p))return "";
+        Set<String> synced=p.getStringSet(CloudLibrary.SYNCED,Collections.emptySet());
+        JSONObject known=CatalogState.read(p,CatalogState.KNOWN);
+        for(Book file:files){
+            String stamp=CloudLibrary.stamp(file);
+            JSONObject edited=labels.optJSONObject(stamp);
+            if(edited==null&&!synced.contains(stamp))continue;
+            String digest=edited==null?known.optString(file.readerId()):edited.optString("digest");
+            if(hasFile(p,digest))return digest;
+        }
+        return "";
+    }
+    static boolean hasFile(SharedPreferences p,String digest){
+        if(digest.isEmpty()||!p.contains(CloudSync.TYPE)||!CloudLibrary.listed(p))return false;
+        JSONObject data=CatalogState.read(p,CloudLibrary.INVENTORY).optJSONObject(digest);
+        return data!=null&&data.optBoolean("downloadable");
+    }
+    static void removeDriveCopy(Surface host,String digest,String title,Runnable refresh){
+        SharedPreferences p=CloudSync.prefs(host);
+        if(!hasFile(p,digest))return;
+        confirm(host,p.getString("device",""),digest,title,CatalogState.DRIVE,null,R.string.catalog_drive_hint,refresh);
+    }
     static void menu(Surface host,String h,String title,Runnable local,Runnable refresh){
         SharedPreferences p=CloudSync.prefs(host);
         JSONObject data=CatalogState.read(p,CloudLibrary.INVENTORY).optJSONObject(h);

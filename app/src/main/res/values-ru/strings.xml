@@ -146,7 +146,7 @@
     <string name="transfer_word_merge">Карточек с разными версиями: %1$d. Сохраним местные заголовки, объединим тексты и добавим новые примеры из ZIP. Продолжить?</string>
     <string name="transfer_word_join">Объединить</string>
     <string name="transfer_settings_only">Только настройки чтения</string>
-    <string name="transfer_whole_library">Вся библиотека</string>
+    <string name="transfer_whole_library">Выбрать книги</string>
     <string name="transfer_rar_archive">Текущая книга находится в RAR. В копию войдёт весь архив.</string>
     <string name="transfer_private_notes">Текст заметок попадёт в ZIP без пароля.</string>
     <string name="transfer_prepare">Подготовить ZIP</string>
@@ -154,18 +154,17 @@
     <string name="transfer_unavailable">Часть книг недоступна</string>
     <string name="transfer_continue_available">Включить доступные книги</string>
     <string name="transfer_ready">ZIP готов</string>
-    <string name="transfer_ready_detail">Книг в копии: %1$d — %2$s</string>
     <string name="transfer_save">Сохранить ZIP</string>
     <string name="transfer_legacy">Найдена копия настроек прежнего формата.</string>
-    <string name="transfer_preview">Новых книг: %1$d. Совпало: %2$d. Нужно указать файл: %3$d.</string>
-    <string name="transfer_replace_position">Взять позиции и статусы чтения из ZIP</string>
+    <string name="transfer_preview">%4$sНовых файлов — %1$d. Совпало — %2$d. Нужно найти — %3$d.</string>
+    <string name="transfer_replace_position">Заменить мои позиции и статусы у совпавших книг</string>
     <string name="transfer_resolve">Указать файлы</string>
     <string name="transfer_apply">Восстановить выбранное</string>
     <string name="transfer_changed_edition">Другое издание</string>
     <string name="transfer_use_edition">Использовать это издание</string>
     <string name="transfer_note_unlocated">Фрагмент пока не найден</string>
     <string name="transfer_different_file">Сохраним текст заметок и цитат. Читалка привяжет цитату к странице, если найдёт её в одном месте нового издания.</string>
-    <string name="transfer_result">Добавлено книг: %1$d. Совпало: %2$d. Обработано заметок: %3$d. Не найдено книг: %4$d.</string>
+    <string name="transfer_result">%5$sДобавлено файлов — %1$d. Совпало — %2$d. Обработано заметок — %3$d. Не найдено файлов — %4$d.</string>
     <string name="transfer_conflicts">Книг с сохранёнными локальными правками: %1$d.</string>
     <string name="transfer_failed">Перенос не завершён. Проверь доступ к файлам, свободное место и целостность ZIP.</string>
     <string name="library_notes">Заметки</string>
@@ -328,7 +327,6 @@
     <string name="smart_shelf">Умная подборка</string>
     <string name="smart_empty">Пока нет книг, подходящих под условия</string>
     <string name="smart_save">Сохранить подборку</string>
-    <string name="filter_status">Статус чтения</string>
     <string name="filter_summary">%1$s (%2$d)</string>
     <string name="widget_continue">Продолжить</string>
     <string name="widget_description">Последняя книга и прогресс чтения. Название можно скрыть.</string>
@@ -520,7 +518,7 @@
     <string name="excluded_folder_unavailable">Выбери папку в памяти устройства или на SD-карте</string>
     <string name="add_exclusion">Добавить</string>
     <string name="scan_all_folders">Искать на всём устройстве</string>
-    <string name="all_files_access_explanation">Для поиска по устройству нужен доступ ко всем файлам. Tapex меняет и удаляет книги только по твоей команде.</string>
+    <string name="all_files_access_explanation">Чтобы находить новые книги в «Загрузках» и других папках, Tapex нужен доступ ко всем файлам. Поиск идёт на устройстве. Tapex меняет или удаляет книги только по твоей команде. Синхронизация подключается отдельно.</string>
     <string name="open_android_settings">К настройкам Android</string>
     <string name="scan_failed">Не удалось просканировать память</string>
     <string name="next_volume_unavailable">Следующий том недоступен</string>
@@ -907,7 +905,6 @@
     <string name="choose_main_file">Выбрать основную</string>
     <string name="cloud_get_book">Скачать книгу</string>
     <string name="cloud_location">Где хранится книга?</string>
-    <string name="book_storage_actions">Управление копиями…</string>
     <string name="drive_remove_confirm">Удалить с Диска</string>
     <string name="sync_download_only">Только скачивать</string>
     <string name="sync_mode">Какие книги отправлять?</string>
@@ -1028,7 +1025,6 @@
     <string name="refresh_added">Новых файлов — %1$d</string>
     <string name="refresh_dropped">Недоступных файлов — %1$d</string>
     <string name="archived_hint">В архиве. Файлы остаются на месте.</string>
-    <string name="delete_file_action">Удалить файл</string>
     <string name="delete_files_action">Удалить файлы</string>
     <string name="delete_options">Варианты удаления</string>
     <string name="scan_exclusions">Форматы и исключения</string>
@@ -1082,7 +1078,7 @@
     <string name="word_sort_word">По слову</string>
     <string name="word_sort_book">По книге</string>
     <string name="text_search_books">В тексте книг</string>
-    <string name="text_search_title">«%1$s»</string>
+    <string name="text_search_title">В тексте книг — «%1$s»</string>
     <string name="text_search_pause">Пауза</string>
     <string name="text_search_resume">Продолжить</string>
     <string name="text_search_progress">Проверено %1$d из %2$d. Найдено %3$d</string>
@@ -1092,4 +1088,21 @@
     <string name="help_library_search">Если помнишь только фразу, введи её в поиск библиотеки и выбери «В тексте книг». Коснись отрывка, чтобы открыть его в книге.</string>
     <string name="help_archive">Чтобы спрятать книгу без удаления файла, выбери «В архив» в меню книги. Чтобы вернуть её, открой «Все книги» → «Архив» и выбери «Вернуть из архива».</string>
     <string name="help_customize_selection">Чтобы поменять кнопки выделения, нажми на три точки рядом с кавычками и выбери «Настроить панель». Перетаскивай команды между разделами, в том числе из «Скрыто».</string>
+    <string name="zip_outside">Вне библиотеки — %1$d из %2$d</string>
+    <string name="zip_archived">Из архива — %1$d из %2$d</string>
+    <string name="zip_hidden">Вне библиотеки</string>
+    <string name="library_metadata_hits">В названиях и авторах — %1$d</string>
+    <string name="library_no_metadata">По названию и автору ничего не найдено</string>
+    <string name="check_formats">Проверить папки и форматы</string>
+    <string name="scan_empty_formats">Сейчас не ищем %1$s.</string>
+    <string name="net_more_formats">Другие варианты (%1$d)</string>
+    <string name="net_illustrated">С иллюстрациями</string>
+    <string name="net_plain">Без иллюстраций</string>
+    <string name="net_legacy">Для старых устройств</string>
+    <string name="net_compatible">Для электронных книг</string>
+    <string name="net_modern">Для современных устройств</string>
+    <string name="net_kindle">Для отправки на Kindle</string>
+    <string name="net_variant">Вариант %1$d</string>
+    <string name="forget_unavailable">Убрать запись</string>
+    <string name="forget_unavailable_hint">Tapex не смог удалить файл. Возможно, он уже удалён или доступ закрыт. Убрать запись из библиотеки? Позиция чтения и заметки сохранятся.</string>
 </resources>

@@ -462,14 +462,43 @@ final class NetworkLibrary implements View.OnAttachStateChangeListener {
         TextView book=text(entry.title,19,a.ink,true);book.setPadding(dp(6),dp(10),dp(6),dp(4));form.addView(book);
         if(!entry.author.isEmpty())note(entry.author,a.muted);
         note(s(R.string.net_download_hint),a.muted);
-        for(Opds.Edition edition:entry.books){
-            String hint=edition.label.isEmpty()?edition.url.getHost():edition.label;
-            row(R.drawable.library_download,a.accent,edition.type(),hint,R.drawable.library_disclosure,()->{
-                List<Book> existing=known.get();
-                run(entry.title,s(R.string.net_downloading),c->c.download(edition.url,(at,in,size)->
-                    BookImport.receive(host,in,size,entry,edition.format,existing)),open);
-            },null);
+        Map<String,Opds.Edition> unique=new LinkedHashMap<>();
+        for(Opds.Edition edition:entry.books)unique.putIfAbsent(edition.url.toExternalForm(),edition);
+        List<Opds.Edition> editions=new ArrayList<>(unique.values());
+        editions.sort(Comparator.comparingInt(Opds.Edition::priority));
+        if(editions.isEmpty())return;
+        Map<String,Integer> counts=new HashMap<>();
+        List<String> hints=new ArrayList<>();
+        for(Opds.Edition edition:editions){
+            int description=edition.description();
+            String hint=description!=0?s(description):
+                edition.label.isEmpty()||edition.label.equalsIgnoreCase(edition.type())?
+                    edition.url.getHost():edition.label;
+            hints.add(hint);
+            counts.merge(edition.format+"\n"+hint,1,Integer::sum);
         }
+        Map<String,Integer> seen=new HashMap<>();
+        for(int i=0;i<editions.size();i++){
+            String key=editions.get(i).format+"\n"+hints.get(i);
+            if(counts.get(key)>1)hints.set(i,host.getString(R.string.net_variant,seen.merge(key,1,Integer::sum))+" — "+hints.get(i));
+        }
+        showEdition(entry,editions.get(0),hints.get(0));
+        if(editions.size()>1){
+            Button more=host.button(host.getString(R.string.net_more_formats,editions.size()-1),false,v->{
+                form.removeView(v);
+                for(int i=1;i<editions.size();i++)showEdition(entry,editions.get(i),hints.get(i));
+            });
+            more.setMinHeight(dp(48));
+            form.addView(more,-1,-2);
+        }
+    }
+
+    private void showEdition(Opds.Entry entry,Opds.Edition edition,String hint){
+        row(R.drawable.library_download,a.accent,edition.type(),hint,R.drawable.library_disclosure,()->{
+            List<Book> existing=known.get();
+            run(entry.title,s(R.string.net_downloading),c->c.download(edition.url,(at,in,size)->
+                BookImport.receive(host,in,size,entry,edition.format,existing)),open);
+        },null);
     }
 
     private interface Request<T>{T fetch(CatalogClient client) throws Exception;}

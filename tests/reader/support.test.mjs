@@ -36,7 +36,10 @@ test('store builds have one external support link and no payment destinations', 
     assert.ok(store.includes('menu.openExternalPage("https://tapex-reader.ru/#support")'))
     assert.equal(page.match(/<section id="support"/g)?.length, 1)
     assert.match(library, /void openWebsite\(\)\{\s*openExternalPage\("https:\/\/tapex-reader\.ru\/"\)/)
-    assert.ok(library.includes('if(!AuthorSupport.OPENS_SITE)settingsLink(form,R.string.tapex_website'))
+    assert.ok(library.includes('if(!BuildConfig.SHOW_SUPPORT||!AuthorSupport.OPENS_SITE)settingsLink(form,R.string.tapex_website'))
+    assert.match(library, /if\(BuildConfig.SHOW_SUPPORT\)\{\s*Button support=settingsLink/)
+    assert.ok(gradle.includes("providers.gradleProperty('tapexRuStore').orElse('false')"))
+    assert.ok(gradle.includes("'SHOW_SUPPORT', (ruStore || !websiteSigner.isEmpty()).toString()"))
     assert.match(direct, /OPENS_SITE=false/)
     assert.doesNotMatch(store + library, /pay\.cloudtips\.ru|app\.lava\.top|Solana|E5bu6aFi/i)
     for (const locale of ['values','values-ru']) {

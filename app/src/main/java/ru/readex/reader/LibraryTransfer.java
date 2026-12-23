@@ -109,6 +109,7 @@ final class LibraryTransfer {
         List<Book> recent=new ArrayList<>();
         for (int i = 0; i < opened.length(); i++) {
             Book book = Book.read(opened.getJSONArray(i));
+            if(BookIndex.missingLocalCopy(context,book))continue;
             // The picker and a folder scan may expose the same file via different URIs.
             // Keep the readable URI used by the reader, which owns its local records.
             boolean readable = book.isDocument() ? BookTreeSources.canRead(grants, Uri.parse(book.location))
@@ -134,6 +135,35 @@ final class LibraryTransfer {
             }
         }
         return names;
+    }
+
+    // A restore must see all candidates. Only the default ZIP selection follows the shelf.
+    static final class ExportScope {
+        final List<Book> files=new ArrayList<>();
+        final Set<String> archived=new LinkedHashSet<>(), outside=new LinkedHashSet<>();
+
+        ExportScope(Context context,Map<String,Book> library,List<String> explicit) {
+            CatalogRules rules=CatalogRules.load(context);
+            Set<String> archive=new LibraryShelves(context).archive;
+            for(String id:explicit==null?library.keySet():explicit){
+                Book file=library.get(id);
+                if(file==null)continue;
+                files.add(file);
+                if(explicit!=null)continue;
+                if(archive.contains(id))archived.add(id);
+                else if(!rules.visibleInLibrary(context,file))outside.add(id);
+            }
+        }
+
+        List<Book> selected(List<String> selection){
+            Set<String> ids=selection==null?null:new LinkedHashSet<>(selection);
+            List<Book> result=new ArrayList<>();
+            for(Book file:files){
+                String id=file.identity;
+                if(ids!=null?ids.contains(id):!archived.contains(id)&&!outside.contains(id))result.add(file);
+            }
+            return result;
+        }
     }
 
     static File export(Context context,List<Book> books,String member,int sections,JSONObject snapshot)

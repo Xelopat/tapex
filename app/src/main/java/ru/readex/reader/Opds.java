@@ -82,6 +82,23 @@ final class Opds {
         final String format,label;
         Edition(URL url,String format,String label){this.url=url;this.format=format;this.label=label;}
         String type(){return "fbz".equals(format)?"FB2.ZIP":format.toUpperCase(Locale.ROOT);}
+        int description(){
+            String name=label.toLowerCase(Locale.ROOT).trim();
+            if(name.contains("no images")||name.contains("without images")||name.contains("без иллюстраций"))return R.string.net_plain;
+            if(name.contains("send-to-kindle")||name.contains("send to kindle"))return R.string.net_kindle;
+            if(name.contains("older e-reader")||name.contains("older device"))return R.string.net_legacy;
+            if(name.contains("with images")||name.contains("illustrated")||name.contains("с иллюстрациями"))return R.string.net_illustrated;
+            if(name.contains("e-readers"))return R.string.net_compatible;
+            if(name.contains("newer device"))return R.string.net_modern;
+            return 0;
+        }
+        int priority(){
+            if(!"epub".equals(format))return 4;
+            int hint=description();
+            if(hint==R.string.net_illustrated)return 0;
+            if(hint==R.string.net_kindle||hint==R.string.net_legacy)return 3;
+            return hint==R.string.net_plain?2:1;
+        }
     }
 
     private static String format(URL url,String mime){

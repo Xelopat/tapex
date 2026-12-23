@@ -225,7 +225,10 @@ final class CatalogState {
             JSONObject data=new JSONObject(row.getValue().toString()).put("downloadable",files.containsBook(h)&&!noFile(h));
             inventory.put(h,data);
             String group=destination(h,true);
-            if(!present.contains(group)&&(!records.containsKey(group)||h.equals(group)||blocked(group)))remote.put(h,data);
+            // Keep the command in storage management so the user can resume uploads.
+            // A deliberately removed Drive file must not return as a list-only row.
+            if(!DRIVE.equals(mode(h))&&!present.contains(group)&&
+                (!records.containsKey(group)||h.equals(group)||blocked(group)))remote.put(h,data);
         }
         if(transfer)previews.preload(remote);
         JSONObject commands=read(prefs,PENDING),edits=read(prefs,CloudLibrary.REVISIONS),links=read(prefs,CloudLibrary.LINKS);

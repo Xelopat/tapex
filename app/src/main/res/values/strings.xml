@@ -144,7 +144,7 @@
     <string name="transfer_word_merge">Cards with differences: %1$d. Keep local titles, combine both texts and add new examples from the ZIP?</string>
     <string name="transfer_word_join">Merge</string>
     <string name="transfer_settings_only">Reading settings only</string>
-    <string name="transfer_whole_library">Entire library</string>
+    <string name="transfer_whole_library">Choose books</string>
     <string name="transfer_rar_archive">The current book is in a RAR archive. The backup will contain the entire archive.</string>
     <string name="transfer_private_notes">The ZIP includes notes without password protection.</string>
     <string name="transfer_prepare">Prepare ZIP</string>
@@ -152,18 +152,17 @@
     <string name="transfer_unavailable">Some books are unavailable</string>
     <string name="transfer_continue_available">Include available books</string>
     <string name="transfer_ready">ZIP is ready</string>
-    <string name="transfer_ready_detail">Books in backup: %1$d — %2$s</string>
     <string name="transfer_save">Save ZIP</string>
     <string name="transfer_legacy">This ZIP is a backup in the earlier settings format.</string>
-    <string name="transfer_preview">New books: %1$d. Matches: %2$d. Books to locate: %3$d.</string>
-    <string name="transfer_replace_position">Use reading positions and statuses from the ZIP</string>
+    <string name="transfer_preview">%4$sNew files — %1$d. Matched — %2$d. To locate — %3$d.</string>
+    <string name="transfer_replace_position">Replace my reading positions and statuses for matching books</string>
     <string name="transfer_resolve">Locate files</string>
     <string name="transfer_apply">Restore selected items</string>
     <string name="transfer_changed_edition">Different edition</string>
     <string name="transfer_use_edition">Use this edition</string>
     <string name="transfer_note_unlocated">Passage not located</string>
     <string name="transfer_different_file">Notes and quotes will keep their text. The reader can link a quote to the new edition when it finds exactly one match.</string>
-    <string name="transfer_result">Books added: %1$d. Matches: %2$d. Notes processed: %3$d. Books missing: %4$d.</string>
+    <string name="transfer_result">%5$sFiles added — %1$d. Matched — %2$d. Notes processed — %3$d. Files missing — %4$d.</string>
     <string name="transfer_conflicts">Books with local edits preserved: %1$d.</string>
     <string name="transfer_failed">Transfer could not finish. Check file access, available space and the ZIP file.</string>
     <string name="library_notes">Notes</string>
@@ -324,7 +323,6 @@
     <string name="smart_shelf">Smart collection</string>
     <string name="smart_empty">No books match these filters yet</string>
     <string name="smart_save">Save collection</string>
-    <string name="filter_status">Reading status</string>
     <string name="filter_summary">%1$s (%2$d)</string>
     <string name="widget_continue">Continue reading</string>
     <string name="widget_description">Your last book and reading progress. You can hide the title.</string>
@@ -514,7 +512,7 @@
     <string name="excluded_folder_unavailable">Choose a folder on this device or its SD card</string>
     <string name="add_exclusion">Add</string>
     <string name="scan_all_folders">Search all folders</string>
-    <string name="all_files_access_explanation">Searching the device requires access to all files. Tapex changes or deletes books only when you ask.</string>
+    <string name="all_files_access_explanation">Tapex needs All files access to find new books in Download and other folders. The search runs on this device. Tapex changes or deletes books only when you ask. You can connect sync separately.</string>
     <string name="open_android_settings">Open Android settings</string>
     <string name="scan_failed">Could not scan storage</string>
     <string name="next_volume_unavailable">The next volume is unavailable</string>
@@ -899,7 +897,6 @@
     <string name="choose_main_file">Choose primary</string>
     <string name="cloud_get_book">Download book</string>
     <string name="cloud_location">Where is the book?</string>
-    <string name="book_storage_actions">Manage copies…</string>
     <string name="drive_remove_confirm">Remove from Drive</string>
     <string name="sync_download_only">Download only</string>
     <string name="sync_mode">Which books should be uploaded?</string>
@@ -1022,7 +1019,6 @@
     <string name="refresh_added">New files — %1$d</string>
     <string name="refresh_dropped">Unavailable files — %1$d</string>
     <string name="archived_hint">Archived. Files stay where they are.</string>
-    <string name="delete_file_action">Delete file</string>
     <string name="delete_files_action">Delete files</string>
     <string name="delete_options">Deletion options</string>
     <string name="scan_exclusions">Formats and exclusions</string>
@@ -1076,7 +1072,7 @@
     <string name="word_sort_word">By word</string>
     <string name="word_sort_book">By book</string>
     <string name="text_search_books">Search book text</string>
-    <string name="text_search_title">“%1$s”</string>
+    <string name="text_search_title">In book text — “%1$s”</string>
     <string name="text_search_pause">Pause</string>
     <string name="text_search_resume">Continue</string>
     <string name="text_search_progress">Checked %1$d of %2$d. Found %3$d</string>
@@ -1086,4 +1082,21 @@
     <string name="help_library_search">If you only remember a phrase, enter it in library search and choose “Search book text”. Tap a result to open the passage.</string>
     <string name="help_archive">To hide a book without deleting its file, archive it from the book menu. To bring it back, open All books → Archive and restore it from the menu.</string>
     <string name="help_customize_selection">To change the selection toolbar, tap the three dots next to the quotation marks and choose “Customize toolbar”. Drag actions between sections, including Hidden.</string>
+    <string name="zip_outside">Outside library — %1$d of %2$d</string>
+    <string name="zip_archived">Archived — %1$d of %2$d</string>
+    <string name="zip_hidden">Outside library</string>
+    <string name="library_metadata_hits">Title and author matches — %1$d</string>
+    <string name="library_no_metadata">No title or author matches</string>
+    <string name="check_formats">Check folders and formats</string>
+    <string name="scan_empty_formats">Currently skipping %1$s.</string>
+    <string name="net_more_formats">Other versions (%1$d)</string>
+    <string name="net_illustrated">With images</string>
+    <string name="net_plain">Without images</string>
+    <string name="net_legacy">For older devices</string>
+    <string name="net_compatible">For e-readers</string>
+    <string name="net_modern">For newer devices</string>
+    <string name="net_kindle">For Send to Kindle</string>
+    <string name="net_variant">Version %1$d</string>
+    <string name="forget_unavailable">Remove entry</string>
+    <string name="forget_unavailable_hint">Tapex could not delete the file. It may already be gone or access may be restricted. Remove the library entry? Reading position and notes will be kept.</string>
 </resources>

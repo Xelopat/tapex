@@ -1,29 +1,5 @@
-Tapex Reader is a free ebook reader for Android. Open a book from Downloads and start reading. You don’t need an account or an internet connection to read local books.
+Tapex Reader is a free Android reader for EPUB, FB2, PDF, comics and manga. Read local books offline without an account.
 
-Pick a folder or let Tapex find books across your phone. Download the next volume in a series and it will appear the next time you open your library.
+Tapex discovers new books in Download and other folders, groups identical copies and lets you edit metadata in supported files. Device-wide discovery requests All files access. Open one book or folder through Android without that permission.
 
-Sync with Google Drive
-Start a book on your phone and pick up where you left off on your tablet. Connect the same Google account on both devices to sync your reading position, bookmarks, quotes, notes and tags.
-
-Tapex also syncs books, covers, statistics, your dictionary and collections by default. Files and covers transfer over Wi-Fi. You can change these options and exclude individual books before signing in. Use a ZIP backup to transfer your library without the cloud.
-
-Search inside several books at once
-Remember a line but forgot the book? Search for a few words, then tap a matching passage to open it. When you search by title, author or series, Tapex can handle typos and even a keyboard set to the wrong language.
-
-Translation and your personal dictionary
-Select an unfamiliar word and open Dictionary. Look up its meaning or translation, then save it with the sentence where you found it. The next time you come across the same word, you can add another example to the same entry.
-
-Download dictionaries in advance for offline Russian definitions and single-word translations between English and Russian. For phrases, use an online service or a translation app.
-
-Page turns or scrolling
-Tap the edge of the screen, use the volume buttons or scroll through the text as you would on a web page. If you scroll too far, one tap takes you back to the line you were reading.
-
-Choose a font, text size, margins and line spacing for each book. Try a paper texture, switch to a dark theme or use your own background image. Tapex uses your reading speed to estimate how long it will take to finish the chapter or the book.
-
-Read aloud
-Choose Read aloud and turn off the screen. Tapex starts reading from where you left off. Choose a voice from the ones available on your device.
-
-Notes and quotes
-Use tags to group notes from different books. Turn a quote into a card with the author and title, then save it to your gallery or share it with friends.
-
-Tapex opens EPUB, FB2, PDF, DjVu, MOBI, TXT and CBZ comics. Text settings and search options vary by format. You can also add books from OPDS catalogues and Calibre.
+Customize fonts and backgrounds, listen to books and save notes and quotes. Continue on another device with Google Drive or transfer your library in a ZIP file.
