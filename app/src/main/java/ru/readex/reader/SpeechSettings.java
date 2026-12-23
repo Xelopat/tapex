@@ -28,9 +28,12 @@ final class SpeechSettings {
     }
 
     static void apply(Context context,TextToSpeech speech){
-        speech.setSpeechRate(value(context,RATE)/100f);
-        speech.setPitch(value(context,PITCH)/100f);
+        speech.setSpeechRate(rate(context)/100f);
+        speech.setPitch(pitch(context)/100f);
     }
+
+    static int rate(Context context){return value(context,RATE);}
+    static int pitch(Context context){return value(context,PITCH);}
 
     static String engine(Context context){return prefs(context).getString("engine","");}
     static String voice(Context context){return prefs(context).getString("voice","");}

@@ -88,6 +88,7 @@ public final class ReadAloudService extends Service {
     private AudioFocusRequest focus;
     private PowerManager.WakeLock wake;
     private TextToSpeech speech;
+    private final LocalSpeechJob local=new LocalSpeechJob();
     private String session, title, utterance, language;
     private File synthesizing, ready, playingFile;
     private Speech synthesizingSpeech, readySpeech, playingSpeech, lastSpoken;
@@ -154,10 +155,14 @@ public final class ReadAloudService extends Service {
 
     private void loadEngine(){
         int token=++engineGeneration;
-        if(speech!=null)speech.shutdown();
+        if(speech!=null){speech.shutdown();speech=null;}
         initialized=initFailed=false;
         language=null;
         engineName=SpeechSettings.engine(this);
+        if(LocalSpeechJob.ENGINE.equals(engineName)){
+            initialized=true;
+            return;
+        }
         speech=new TextToSpeech(this,status->main.post(()->{
             if(speech==null||token!=engineGeneration)return;
             initialized=status==TextToSpeech.SUCCESS;
@@ -178,7 +183,7 @@ public final class ReadAloudService extends Service {
             clearAudio();
             naturalBreaks=SpeechSettings.breaks(this);
             if(!SpeechSettings.engine(this).equals(engineName))loadEngine();
-            if(initialized)SpeechSettings.apply(this,speech);
+            if(initialized&&speech!=null)SpeechSettings.apply(this,speech);
             queue.clear();
             inputEnded=inputFailed=false;
             sequence=0;
@@ -378,7 +383,10 @@ public final class ReadAloudService extends Service {
     private void synthesize(Speech next){
         String tag=next.language==null?"":next.language;
         if(!tag.equals(language)){
-            if(!SpeechSettings.selectLanguage(speech,tag,SpeechSettings.voice(this))){
+            if(speech==null&&!LocalSpeechJob.supports(tag)){
+                fail(getString(R.string.speech_local_language));return;
+            }
+            if(speech!=null&&!SpeechSettings.selectLanguage(speech,tag,SpeechSettings.voice(this))){
                 fail(getString(R.string.book_voice_unavailable));return;
             }
             language=tag;
@@ -390,7 +398,14 @@ public final class ReadAloudService extends Service {
         utterance=session+":"+(++sequence);
         wake.acquire(120_000);
         main.postDelayed(speechTimeout,120_000);
-        if(speech.synthesizeToFile(next.text,null,synthesizing,utterance)==TextToSpeech.ERROR)
+        if(speech==null){
+            String id=utterance;
+            local.start(synthesizing,next.text,SpeechSettings.rate(this),SpeechSettings.pitch(this),timing->{
+                if(timing==null){progress.onError(id);return;}
+                synthesizingTiming=timing;
+                progress.onDone(id);
+            });
+        }else if(speech.synthesizeToFile(next.text,null,synthesizing,utterance)==TextToSpeech.ERROR)
             fail(getString(R.string.speak_text_failed));
     }
 
@@ -512,14 +527,15 @@ public final class ReadAloudService extends Service {
             cancelPreparation();
         }
         if(!SpeechSettings.engine(this).equals(engineName)||initFailed)loadEngine();
-        else if(initialized)SpeechSettings.apply(this,speech);
+        else if(initialized&&speech!=null)SpeechSettings.apply(this,speech);
         advance();
     }
 
     private void cancelPreparation(){
         main.removeCallbacks(speechTimeout);
         utterance=null;
-        if(initialized)speech.stop();
+        local.cancel();
+        if(initialized&&speech!=null)speech.stop();
         if(synthesizing!=null){ synthesizing.delete();synthesizing=null; }
         if(ready!=null){ ready.delete();ready=null; }
         synthesizingSpeech=readySpeech=null;

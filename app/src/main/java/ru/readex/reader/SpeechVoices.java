@@ -48,7 +48,8 @@ final class SpeechVoices {
     }
 
     private void showLabel(){
-        summary.setText(label.isEmpty()?host.getString(R.string.speech_auto):label);
+        if(LocalSpeechJob.ENGINE.equals(engine))summary.setText(R.string.speech_local);
+        else summary.setText(label.isEmpty()?host.getString(R.string.speech_auto):label);
     }
 
     void engines(){
@@ -56,6 +57,7 @@ final class SpeechVoices {
         preview.stop();
         Map<String,String> names=new LinkedHashMap<>();
         names.put("",host.getString(R.string.speech_auto));
+        names.put(LocalSpeechJob.ENGINE,host.getString(R.string.speech_local));
         for(ResolveInfo info:host.getPackageManager().queryIntentServices(
                 new Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE),0)){
             if(!info.serviceInfo.exported)continue;
@@ -63,19 +65,28 @@ final class SpeechVoices {
             names.put(pkg,pkg.equals("com.google.android.tts")?"Google TTS":
                 pkg.equals("com.samsung.SMT")?"Samsung TTS":info.loadLabel(host.getPackageManager()).toString());
         }
-        if(names.size()==1){
-            picker=host.dialog().setTitle(R.string.speech_voice).setMessage(R.string.speech_missing_engine)
-                .setPositiveButton(R.string.speech_system,(d,i)->SpeechSettings.openSystem(host))
-                .setNegativeButton(R.string.cancel,null).show();
-            return;
-        }
         List<String> packages=new ArrayList<>(names.keySet());
         picker=host.dialog().setTitle(R.string.speech_engine).setSingleChoiceItems(
             names.values().toArray(new String[0]),packages.indexOf(engine),(dialog,index)->{
                 dialog.dismiss();
                 if(index==0){engine=voice=label="";showLabel();changed.run();}
+                else if(LocalSpeechJob.ENGINE.equals(packages.get(index)))localVoice();
                 else probe(packages.get(index),names.get(packages.get(index)));
             }).setNegativeButton(android.R.string.cancel,null).show();
+    }
+
+    private void localVoice(){
+        picker=host.dialog().setTitle(R.string.speech_local).setMessage(R.string.speech_local_info)
+            .setNegativeButton(android.R.string.cancel,null)
+            .setNeutralButton(R.string.speech_listen,null)
+            .setPositiveButton(android.R.string.ok,(dialog,which)->{
+                engine=LocalSpeechJob.ENGINE;
+                voice=label="";
+                showLabel();
+                changed.run();
+            }).setOnDismissListener(dialog->preview.stop()).show();
+        Button sample=picker.getButton(AlertDialog.BUTTON_NEUTRAL);
+        sample.setOnClickListener(v->listen.sample(sample,LocalSpeechJob.ENGINE,""));
     }
 
     static boolean installed(Voice v){

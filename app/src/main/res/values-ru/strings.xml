@@ -581,6 +581,9 @@
     <string name="speech_preview_short_stop">Стоп</string>
     <string name="speech_auto">Как в системе</string>
     <string name="speech_engine">Синтезатор речи</string>
+    <string name="speech_local">Tapex · Русский (экспериментальный)</string>
+    <string name="speech_local_info">Голос работает на устройстве без интернета. Звучание пока механическое, возможны ошибки в ударениях. Цифры читаются по одной, латинские буквы — по названиям.</string>
+    <string name="speech_local_language">Голос Tapex поддерживает только русский язык. Выбери другой синтезатор в настройках озвучки.</string>
     <string name="speech_loading">Ищем голоса…</string>
     <string name="speech_variant">Голос %1$d</string>
     <string name="speech_missing">Нет установленных локальных голосов для языка «%1$s». Скачай голос в настройках движка Android или выбери другой движок.</string>
