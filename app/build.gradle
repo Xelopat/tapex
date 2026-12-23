@@ -14,6 +14,7 @@ def storePreview = providers.gradleProperty('tapexPreviewStore').orElse('false')
 def supportSource = { boolean direct -> direct ? 'src/directSupport' : 'src/storeSupport' }
 
 def spen = rootProject.file('third_party/spen-remote-open')
+def neural = providers.gradleProperty('tapexNeural').orElse('false').get().toBoolean()
 
 android {
     namespace = 'ru.readex.reader'
@@ -44,6 +45,7 @@ android {
     }
     buildTypes {
         debug {
+            if (providers.gradleProperty('tapexArm64').orNull == 'true') ndk { abiFilters 'arm64-v8a' }
             applicationIdSuffix '.debug'
             manifestPlaceholders = [launcherLabel: 'Tapex Debug']
             buildConfigField 'String', 'WEBSITE_SIGNER', '""'
@@ -65,10 +67,15 @@ android {
         res.srcDir supportSource(!websiteSigner.isEmpty()) + '/res'
     }
     sourceSets.main {
+        java.srcDir(neural ? 'src/neural/java' : 'src/formant/java')
+        if (neural) {
+            assets.srcDir('src/neural/assets')
+        }
         kotlin.directories.add(new File(spen, 'java').path)
         aidl.srcDir(new File(spen, 'aidl'))
         assets.srcDir(new File(spen, 'assets'))
     }
+    if (neural) sourceSets.test.java.srcDir('src/neuralTest/java')
 }
 
 // Development builds follow their own release train.
@@ -79,6 +86,7 @@ androidComponents {
 }
 
 dependencies {
+    if (neural) implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.23.2'
     implementation 'androidx.core:core:1.13.1'
     implementation 'androidx.exifinterface:exifinterface:1.3.6'
     implementation 'com.squareup.okhttp3:okhttp:5.1.0'

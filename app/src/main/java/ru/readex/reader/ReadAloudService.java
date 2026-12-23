@@ -158,8 +158,8 @@ public final class ReadAloudService extends Service {
         if(speech!=null){speech.shutdown();speech=null;}
         initialized=initFailed=false;
         language=null;
-        engineName=SpeechSettings.engine(this);
-        if(LocalSpeechJob.ENGINE.equals(engineName)){
+        engineName=SpeechSettings.resolvedEngine(this);
+        if(LocalSpeechJob.internal(engineName)){
             initialized=true;
             return;
         }
@@ -182,7 +182,8 @@ public final class ReadAloudService extends Service {
             saveSpokenPosition();
             clearAudio();
             naturalBreaks=SpeechSettings.breaks(this);
-            if(!SpeechSettings.engine(this).equals(engineName))loadEngine();
+            if(!SpeechSettings.resolvedEngine(this).equals(engineName))loadEngine();
+            language=null;
             if(initialized&&speech!=null)SpeechSettings.apply(this,speech);
             queue.clear();
             inputEnded=inputFailed=false;
@@ -320,6 +321,7 @@ public final class ReadAloudService extends Service {
             }
             wake.acquire(120_000);
             player.start();
+            if(LocalSpeechJob.DENIS.equals(engineName))LocalSpeechJob.applyPitch(player,SpeechSettings.pitch(this));
             playerStarted=true;
             queue.started(playingIndex);
             lastSpoken=playingSpeech;
@@ -400,7 +402,7 @@ public final class ReadAloudService extends Service {
         main.postDelayed(speechTimeout,120_000);
         if(speech==null){
             String id=utterance;
-            local.start(synthesizing,next.text,SpeechSettings.rate(this),SpeechSettings.pitch(this),timing->{
+            local.start(this,engineName,synthesizing,next.text,SpeechSettings.rate(this),SpeechSettings.pitch(this),timing->{
                 if(timing==null){progress.onError(id);return;}
                 synthesizingTiming=timing;
                 progress.onDone(id);
@@ -526,7 +528,7 @@ public final class ReadAloudService extends Service {
             queue.retry(readySpeech!=null?readyIndex:synthesizingIndex);
             cancelPreparation();
         }
-        if(!SpeechSettings.engine(this).equals(engineName)||initFailed)loadEngine();
+        if(!SpeechSettings.resolvedEngine(this).equals(engineName)||initFailed)loadEngine();
         else if(initialized&&speech!=null)SpeechSettings.apply(this,speech);
         advance();
     }

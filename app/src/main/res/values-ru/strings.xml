@@ -580,8 +580,17 @@
     <string name="speech_listen">Слушать</string>
     <string name="speech_preview_short_stop">Стоп</string>
     <string name="speech_auto">Как в системе</string>
+    <string name="speech_download">Скачать</string>
+    <string name="speech_pack">Потребуется один раз скачать данные для озвучки (%1$d МБ). После этого интернет не нужен.</string>
+    <string name="speech_index">Подготавливаем словарь ударений…</string>
+    <string name="speech_download_failed">Не удалось загрузить голос. Проверь подключение и свободное место.</string>
+    <string name="speech_default_voice">Голос по умолчанию</string>
+    <string name="speech_choose">Выбрать</string>
+    <string name="speech_offline">На устройстве</string>
     <string name="speech_engine">Синтезатор речи</string>
     <string name="speech_local">Tapex · Русский (экспериментальный)</string>
+    <string name="speech_denis">Tapex · Денис (офлайн)</string>
+    <string name="speech_denis_info">Русский голос на основе Piper Denis. Текст обрабатывается на устройстве. Цифры и латинские буквы читаются по отдельности.</string>
     <string name="speech_local_info">Голос работает на устройстве без интернета. Звучание пока механическое, возможны ошибки в ударениях. Цифры читаются по одной, латинские буквы — по названиям.</string>
     <string name="speech_local_language">Голос Tapex поддерживает только русский язык. Выбери другой синтезатор в настройках озвучки.</string>
     <string name="speech_loading">Ищем голоса…</string>

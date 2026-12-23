@@ -35,8 +35,20 @@ final class SpeechSettings {
     static int rate(Context context){return value(context,RATE);}
     static int pitch(Context context){return value(context,PITCH);}
 
-    static String engine(Context context){return prefs(context).getString("engine","");}
+    static String engine(Context context){
+        String name=prefs(context).getString("engine","");
+        return !DenisVoice.AVAILABLE&&LocalSpeechJob.DENIS.equals(name)?LocalSpeechJob.ENGINE:name;
+    }
     static String voice(Context context){return prefs(context).getString("voice","");}
+    static String resolve(Context context,String preference){
+        if(!preference.isEmpty())return preference;
+        try{
+            String system=Settings.Secure.getString(context.getContentResolver(),"tts_default_synth");
+            return system==null?"":system.trim();
+        }catch(SecurityException unavailable){return "";}
+    }
+
+    static String resolvedEngine(Context context){return resolve(context,engine(context));}
     static boolean breaks(Context context){return prefs(context).getBoolean("breaks",true);}
 
     static boolean selectLanguage(TextToSpeech speech,String language,String selected){

@@ -25,6 +25,7 @@ final class ThirdPartyLicenses {
         List<Entry> entries=new ArrayList<>(Arrays.asList(
             new Entry(context.getString(R.string.app_name),"licenses/Pochitay-NOTICE.txt","licenses/Pochitay-GPL-3.0.txt"),
             new Entry("Lucide","licenses/Lucide.txt"),
+            new Entry("RUAccent","licenses/RUAccent.txt"),
             new Entry("DjVu.js","licenses/DjVu.js-NOTICE.txt","vendor/djvu/LICENSE.md","vendor/djvu/GNU_GPL_v2"),
             new Entry("CHMLib","licenses/CHMLib-NOTICE.txt","licenses/CHMLib-LGPL-2.1.txt"),
             new Entry("foliate-js","vendor/fol/LICENSE"),
@@ -38,6 +39,7 @@ final class ThirdPartyLicenses {
             new Entry("Google Play services","licenses/Google-Play.txt"),
             new Entry("Google Play services — Third-party notices","licenses/Google-Third-Party.txt"),
             new Entry("Kotlin standard library","licenses/Kotlin-stdlib.txt")));
+        if(DenisVoice.AVAILABLE)entries.add(new Entry("Piper Denis, ONNX Runtime","licenses/Denis.txt","licenses/ONNX.txt"));
         List<String> fonts=new ArrayList<>();
         try{
             String[] bundled=context.getAssets().list("fonts/licenses");

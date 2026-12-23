@@ -35,10 +35,12 @@ final class SpeechPreview {
     }
 
     void toggle(Button listen,String pkg,String voice,int rate,int pitch){
-        if(button!=null){stop();return;}
+        if(button==listen){stop();return;}
+        if(button!=null)stop();
         button=listen;
         idleLabel=button.getText();
-        button.setText(button.getId()==android.R.id.button3?R.string.speech_preview_short_stop:R.string.speech_preview_stop);
+        button.setText(host.getString(R.string.speech_listen).contentEquals(idleLabel)?
+            R.string.speech_preview_short_stop:R.string.speech_preview_stop);
         int token=++generation;
         main.postDelayed(()->finish(token,R.string.tts_timeout),45000);
         AudioAttributes attributes=new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
@@ -46,10 +48,11 @@ final class SpeechPreview {
         focus=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
             .setAudioAttributes(attributes).setWillPauseWhenDucked(true)
             .setOnAudioFocusChangeListener(change->{if(change<0)finish(token,0);},main).build();
-        if(LocalSpeechJob.ENGINE.equals(pkg)){
-            previewLocal(token,attributes,rate,pitch);
+        if(LocalSpeechJob.internal(pkg)){
+            previewLocal(token,attributes,rate,pitch,pkg);
             return;
         }
+        String resolved=SpeechSettings.resolve(host,pkg);
         engine=new TextToSpeech(host,status->main.post(()->{
             if(token!=generation)return;
             if(status!=TextToSpeech.SUCCESS){finish(token,R.string.tts_unavailable);return;}
@@ -71,17 +74,17 @@ final class SpeechPreview {
             if(audio.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED||
                     engine.speak(sample,TextToSpeech.QUEUE_FLUSH,null,"sample")==TextToSpeech.ERROR)
                 finish(token,R.string.speak_text_failed);
-        }),pkg.isEmpty()?null:pkg);
+        }),resolved.isEmpty()?null:resolved);
     }
 
-    private void previewLocal(int token,AudioAttributes attributes,int rate,int pitch){
+    private void previewLocal(int token,AudioAttributes attributes,int rate,int pitch,String pkg){
         String text=host.getIntent().getStringExtra("speechText");
         if(text==null||text.isEmpty()||!LocalSpeechJob.supports(host.getIntent().getStringExtra("speechLanguage"))
                 ||!java.util.regex.Pattern.compile("[а-яА-ЯёЁ]").matcher(text).find())
             text=host.getString(R.string.speech_local_sample);
         try{clip=File.createTempFile("voice-preview-",".wav",host.getCacheDir());}
         catch(IOException e){finish(token,R.string.prepare_speech_audio_failed);return;}
-        local.start(clip,text,rate,pitch,timing->{
+        local.start(host.getApplicationContext(),pkg,clip,text,rate,pitch,timing->{
             if(timing==null){finish(token,R.string.speak_text_failed);return;}
             try(FileInputStream input=new FileInputStream(clip)){
                 player=new MediaPlayer();
@@ -89,8 +92,11 @@ final class SpeechPreview {
                 player.setDataSource(input.getFD());
                 player.setOnPreparedListener(p->{
                     if(token!=generation)return;
-                    if(audio.requestAudioFocus(focus)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED)p.start();
-                    else finish(token,R.string.speak_text_failed);
+                    if(audio.requestAudioFocus(focus)!=AudioManager.AUDIOFOCUS_REQUEST_GRANTED){
+                        finish(token,R.string.speak_text_failed);return;
+                    }
+                    p.start();
+                    if(LocalSpeechJob.DENIS.equals(pkg))LocalSpeechJob.applyPitch(p,pitch);
                 });
                 player.setOnCompletionListener(p->finish(token,0));
                 player.setOnErrorListener((p,what,extra)->{finish(token,R.string.speech_playback_failed);return true;});
