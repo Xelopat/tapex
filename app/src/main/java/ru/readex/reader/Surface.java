@@ -137,6 +137,7 @@ class Surface extends Activity {
     @Override protected void onCreate(Bundle state){
         refreshAppearance();
         setTheme(appearance.dark?android.R.style.Theme_Material_NoActionBar:android.R.style.Theme_Material_Light_NoActionBar);
+        getTheme().applyStyle(R.style.TapexContentBars,true);
         super.onCreate(state);
     }
 
@@ -382,6 +383,7 @@ class Surface extends Activity {
     private final android.graphics.Rect buttonInsets=new android.graphics.Rect();
     private View buttonRoot;
     private boolean buttonBacking;
+    private int windowPaper;
 
     boolean observeButtons(View root,WindowInsets insets){
         if(Build.VERSION.SDK_INT<35)return false;
@@ -410,6 +412,12 @@ class Surface extends Activity {
     }
 
     boolean navigationIcons(View root,int paper,boolean light){
+        // The window shows through on API 26-29. Android 15 also uses its
+        // background as the default three-button tint when drawing edge to edge.
+        if(windowPaper!=paper){
+            windowPaper=paper;
+            getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(paper));
+        }
         if(Build.VERSION.SDK_INT<35)return light;
         boolean buttons=hasButtons();
         boolean systemLight=!getResources().getConfiguration().isNightModeActive();
@@ -424,11 +432,7 @@ class Surface extends Activity {
     }
 
     private void paintSurfaceBars(){
-        getWindow().setStatusBarColor(Build.VERSION.SDK_INT>=30?Color.TRANSPARENT:appearance.paper);
-        // The opaque decor layer can cover the backing drawn in the root overlay.
-        // Match its tint to the system icons only in three-button mode.
         boolean lightNavigation=navigationIcons(surfaceRoot,appearance.paper,!appearance.dark);
-        getWindow().setNavigationBarColor(buttonBacking?buttonBar.getColor():appearance.paper);
         if(Build.VERSION.SDK_INT>=30){
             WindowInsetsController bars=getWindow().getInsetsController();
             int flags=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
@@ -457,9 +461,8 @@ class Surface extends Activity {
     void mount(View root) { mount(root,true); }
     void mount(View root,boolean keyboardInsets) {
         if (Build.VERSION.SDK_INT >= 30) {
-            getWindow().setDecorFitsSystemWindows(false);
-            // The system contrast scrim otherwise obscures our three-button backing.
-            if(Build.VERSION.SDK_INT>=35)getWindow().setNavigationBarContrastEnforced(false);
+            // API 35+ already lays out edge to edge for our target SDK.
+            if(Build.VERSION.SDK_INT<35)getWindow().setDecorFitsSystemWindows(false);
             root.setOnApplyWindowInsetsListener((v, insets) -> {
                 int types=WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout();
                 if(keyboardInsets)types|=WindowInsets.Type.ime();
@@ -470,6 +473,11 @@ class Surface extends Activity {
             });
         }
         setContentView(root);
+        // Apply after decor creation, which reads contrast defaults from the theme.
+        if(Build.VERSION.SDK_INT>=29){
+            getWindow().setNavigationBarContrastEnforced(false);
+            if(Build.VERSION.SDK_INT<35)getWindow().setStatusBarContrastEnforced(false);
+        }
         if(keyboardInsets){surfaceRoot=root;paintSurface();}
     }
 }

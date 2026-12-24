@@ -153,6 +153,7 @@ public class ReaderActivity extends Surface {
             }
         });
         if(web==null){
+            paintStatusIcons();
             openingBook.removeCallbacks(openingTimeout);
             showOpeningError();
             openingBook.setText(R.string.webview_unavailable);
@@ -589,12 +590,6 @@ public class ReaderActivity extends Surface {
     }
     private void configureReaderInsets(View root,boolean recreated,String orientation){
         root.setBackgroundColor(pageTone);
-        getWindow().setStatusBarColor(Color.TRANSPARENT);
-        getWindow().setNavigationBarColor(Color.TRANSPARENT);
-        if(Build.VERSION.SDK_INT>=29){
-            getWindow().setStatusBarContrastEnforced(false);
-            getWindow().setNavigationBarContrastEnforced(false);
-        }
         applySystemBars();
         paintStatusIcons();
         // The reader deliberately uses ADJUST_NOTHING to keep pagination stable.
@@ -848,7 +843,6 @@ public class ReaderActivity extends Surface {
         int bar=menuExpanded&&coverColor!=PANEL_COLOR?ReadingAppearance.mix(pageTone,coverColor,.12f):pageTone;
         boolean light=darkIcons(bar),lightNavigation=navigationIcons(readerSurface,pageTone,darkIcons(pageTone));
         readerSurface.setBackgroundColor(pageTone);
-        getWindow().setNavigationBarColor(Color.TRANSPARENT);
         if(Build.VERSION.SDK_INT>=30){
             WindowInsetsController insets=getWindow().getInsetsController();
             int mask=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;

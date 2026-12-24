@@ -26,7 +26,7 @@ android {
         manifestPlaceholders = [launcherLabel: '@string/app_name']
         minSdk 26
         targetSdk 36
-        versionCode 232
+        versionCode 234
         versionName '1.0'
     }
     buildFeatures {

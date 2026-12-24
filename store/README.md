@@ -1,6 +1,6 @@
 # Tapex Reader 1.0 для RuStore и Google Play
 
-Пакет `ru.tapex.reader`, versionCode 232, Android 8.0 и новее, target SDK 36. Бесплатное приложение без покупок. Сайт https://tapex-reader.ru/ и [политика конфиденциальности](https://tapex-reader.ru/privacy.html). Контакт для поддержки xelopat@gmail.com.
+Пакет `ru.tapex.reader`, Android 8.0 и новее, target SDK 36. Для Google Play подготовлена версия 1.0 (234). В RuStore на проверку отправлена 1.0 (232). Бесплатное приложение без покупок. Сайт https://tapex-reader.ru/ и [политика конфиденциальности](https://tapex-reader.ru/privacy.html). Контакт для поддержки xelopat@gmail.com.
 
 ## Добровольная поддержка
 

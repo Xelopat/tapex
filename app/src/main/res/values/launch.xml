@@ -1,4 +1,9 @@
 <resources>
+    <!-- Applied after the splash screen. The content draws its own bar backgrounds. -->
+    <style name="TapexContentBars">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
     <style name="TapexLaunchBase" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/launch_default</item>
         <item name="android:windowLightStatusBar">@bool/launch_light</item>
